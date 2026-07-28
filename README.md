@@ -1,125 +1,370 @@
 # AI Email Automation and Quotation Agent
 
-Phase 4 of an email automation and quotation platform. It includes the existing
-multi-tenant application, encrypted Gmail inbox integration, AI classification,
-human-reviewed reply drafts, and structured extraction of sales requirements.
-Quotation calculation, quotation PDF generation, RAG, product recommendation,
-and automatic email sending are intentionally not implemented.
+A multi-tenant business email and sales workflow application built with Next.js, FastAPI, PostgreSQL, Redis, Gmail OAuth, and an AI-provider abstraction.
 
-## Architecture
+The system connects an organization Gmail account, synchronizes business email, classifies incoming messages, extracts sales requirements, prepares professional replies for human review, and supports an in-progress quotation workflow. AI-generated and quotation-related email drafts are never sent automatically.
 
-- `apps/web`: Next.js App Router, TypeScript, and Tailwind CSS status dashboard
-- `apps/api`: FastAPI, Pydantic settings, async SQLAlchemy, Alembic, and tests
-- `storage`: mounted local document and quotation output directories
-- `infrastructure/docker`: home for future container infrastructure extensions
-- `docker-compose.yml`: frontend, backend, PostgreSQL, and Redis
+> Project status: Phases 1–4 are implemented. Phase 5 quotation work exists and is under stabilization. RAG, semantic product search, autonomous product selection, CRM integrations, inventory management, payment processing, and automatic email sending are not implemented.
 
-The frontend fetches `/api/v1/system/status` on the server for each page request.
-The backend checks PostgreSQL with `SELECT 1` and Redis with `PING`.
+## Contents
 
-Phase 1 uses Argon2 password hashing, rotating JWT access/refresh tokens,
-revocation-backed logout, tenant-scoped repositories, and role-based write
-permissions. All customer and product queries include the authenticated
-organization ID.
+- [Capabilities](#capabilities)
+- [Technology stack](#technology-stack)
+- [System architecture](#system-architecture)
+- [Repository architecture](#repository-architecture)
+- [Core workflows](#core-workflows)
+- [Security architecture](#security-architecture)
+- [Quick start](#quick-start)
+- [Native development](#native-development)
+- [Environment variables](#environment-variables)
+- [Database and migrations](#database-and-migrations)
+- [Tests and quality checks](#tests-and-quality-checks)
+- [API and application URLs](#api-and-application-urls)
+- [Gmail configuration](#gmail-configuration)
+- [AI configuration](#ai-configuration)
+- [Quotation architecture](#quotation-architecture)
+- [Production hosting](#production-hosting)
+- [Operations](#operations)
+- [Troubleshooting](#troubleshooting)
+- [Limitations and roadmap boundaries](#limitations-and-roadmap-boundaries)
 
-Phase 2 uses Google OAuth authorization-code flow with offline access. OAuth
-state is stored temporarily in Redis, tokens are encrypted with Fernet before
-database persistence, and Gmail credentials are never returned by an API
-response. Email HTML is sanitized before it reaches the frontend.
+## Capabilities
 
-## Gmail OAuth setup
+### Phase 1 — Platform foundation
 
-Create an OAuth 2.0 Web application in Google Cloud, enable the Gmail API, and
-configure this authorized redirect URI exactly:
+- Organization registration and multi-tenant isolation
+- JWT access and refresh tokens
+- Refresh-token revocation and logout
+- Argon2 password hashing
+- Role-based permissions
+- Customer and customer-contact management
+- Product catalog and organization product pricing
+- PostgreSQL, Redis, Alembic, Docker, and Docker Compose
+- Structured backend logging and global API error handling
+
+### Phase 2 — Gmail business inbox
+
+- Gmail OAuth 2.0 authorization-code flow
+- Offline access and encrypted OAuth credentials
+- Manual inbox synchronization
+- Thread, message, attachment, and draft persistence
+- MIME and nested multipart parsing
+- Sanitized HTML email display
+- Manual replies that preserve Gmail thread headers
+- Explicit user action before sending
+
+### Phase 3 — AI email assistance
+
+- Provider-independent AI integration
+- Structured email classification
+- Category, urgency, sentiment, language, summary, and sales probability
+- Prompt-injection detection and sensitive-data redaction
+- Professional reply draft generation and revision
+- Human approval and rejection workflow
+- AI usage records and audit events
+- AI provider failures do not prevent ordinary inbox access
+
+### Phase 4 — Sales requirement extraction
+
+- Sales-related email detection
+- Structured requested-item and service extraction
+- Deterministic missing-field and quotation-readiness evaluation
+- User editing, review, and rejection
+- Clarification draft generation
+- Organization-isolated sales requirement APIs
+
+### Phase 5 — Quotation engine under stabilization
+
+- Quotation lifecycle and version snapshots
+- Customer and organization price resolution
+- Quantity, customer, order, delivery, and tax rule models
+- Decimal-based commercial calculations
+- Approval and rejection workflow
+- Controlled PDF generation and authorized download
+- Quotation PDF attachment to an unapproved Gmail draft
+
+Phase 5 is not considered complete until its full test and manual-verification matrix is finished.
+
+## Technology stack
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | Next.js App Router, React, TypeScript, Tailwind CSS, Vitest |
+| Backend | FastAPI, Python 3.12, Pydantic, SQLAlchemy async ORM |
+| Database | PostgreSQL 16, Alembic |
+| Cache/state | Redis 7 |
+| Integrations | Gmail OAuth and Gmail REST API, configurable AI provider |
+| Documents | ReportLab PDF generation, local protected storage |
+| Runtime | Docker, Docker Compose |
+
+## System architecture
+
+```mermaid
+flowchart LR
+    U["Browser user"] -->|HTTPS| W["Next.js frontend"]
+    W -->|JSON API + JWT| A["FastAPI backend"]
+    A -->|Async SQL| P[("PostgreSQL")]
+    A -->|OAuth state / health| R[("Redis")]
+    A -->|OAuth 2.0 / Gmail API| G["Google Gmail"]
+    A -->|Structured prompts| AI["Configured AI provider"]
+    A -->|Protected files| S["Quotation/document storage"]
+
+    subgraph "Human approval boundary"
+        D["Email or AI draft"]
+        Q["Approved quotation PDF"]
+        SEND["Explicit Send action"]
+        D --> SEND
+        Q --> D
+    end
+
+    A --> D
+    SEND --> A
+```
+
+### Request path
+
+1. The browser loads a Next.js App Router page.
+2. The frontend sends authenticated requests to `/api/v1`.
+3. FastAPI validates the JWT, user role, organization, and request body.
+4. Services and repositories execute organization-scoped database operations.
+5. External Gmail or AI calls remain inside their integration layers.
+6. The API returns Pydantic-validated data; OAuth tokens and filesystem paths are never included.
+
+### Backend layers
+
+| Directory | Responsibility |
+| --- | --- |
+| `app/api/v1` | HTTP routes, dependencies, status codes, API orchestration |
+| `app/core` | Configuration, security, logging, Redis, encryption, exceptions |
+| `app/models` | SQLAlchemy persistence models |
+| `app/schemas` | Pydantic request and response validation |
+| `app/repositories` | Organization-scoped database access |
+| `app/services` | Email, AI, sales, quotation, PDF, audit, and system logic |
+| `app/integrations` | Gmail and AI provider-specific clients |
+| `app/prompts` | Versioned AI prompts |
+| `app/workers` | Background-task structure |
+| `alembic` | Version-controlled PostgreSQL migrations |
+| `tests` | Backend regression and phase tests |
+
+## Repository architecture
 
 ```text
-http://localhost:8000/api/v1/integrations/gmail/callback
+ai-email-sales-agent/
+|-- apps/
+|   |-- api/
+|   |   |-- alembic/
+|   |   |   `-- versions/
+|   |   |       |-- 0001_phase1_core.py
+|   |   |       |-- 0002_gmail_business_inbox.py
+|   |   |       |-- 0003_ai_email_analysis.py
+|   |   |       |-- 0004_sales_requirements.py
+|   |   |       |-- 0005_quotation_engine.py
+|   |   |       `-- 0006_phase5_pricing_rules_stabilization.py
+|   |   |-- app/
+|   |   |   |-- api/v1/
+|   |   |   |-- core/
+|   |   |   |-- db/
+|   |   |   |-- integrations/
+|   |   |   |-- models/
+|   |   |   |-- prompts/
+|   |   |   |-- repositories/
+|   |   |   |-- schemas/
+|   |   |   |-- services/
+|   |   |   |-- workers/
+|   |   |   `-- main.py
+|   |   |-- tests/
+|   |   |-- Dockerfile
+|   |   `-- requirements.txt
+|   `-- web/
+|       |-- app/
+|       |   |-- (dashboard)/
+|       |   |-- login/
+|       |   `-- register/
+|       |-- components/
+|       |-- lib/
+|       |-- public/
+|       |-- services/
+|       |-- types/
+|       |-- Dockerfile
+|       |-- package.json
+|       `-- pnpm-lock.yaml
+|-- infrastructure/
+|   `-- docker/
+|-- storage/
+|   |-- documents/
+|   `-- quotations/
+|-- .env.example
+|-- .gitignore
+|-- docker-compose.yml
+`-- README.md
 ```
 
-Add the required values to `.env`:
+## Core workflows
 
-```dotenv
-GMAIL_CLIENT_ID=your-google-client-id
-GMAIL_CLIENT_SECRET=your-google-client-secret
-GMAIL_REDIRECT_URI=http://localhost:8000/api/v1/integrations/gmail/callback
-OAUTH_TOKEN_ENCRYPTION_KEY=your-fernet-key
+### Gmail connection and synchronization
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Web
+    participant API
+    participant Redis
+    participant Google
+    participant DB
+
+    User->>Web: Connect Gmail
+    Web->>API: GET /integrations/gmail/connect
+    API->>Redis: Store short-lived OAuth state
+    API-->>Web: Google authorization URL
+    User->>Google: Grant readonly and send scopes
+    Google->>API: Callback with code and state
+    API->>Redis: Validate and consume state
+    API->>Google: Exchange authorization code
+    API->>DB: Store encrypted credentials
+    User->>API: POST /email/sync
+    API->>Google: Fetch inbox messages
+    API->>DB: Upsert threads, messages, attachments
+    API-->>Web: Synchronization statistics
 ```
 
-Generate a new encryption key instead of using the development example:
+### AI review and sending
 
-```powershell
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```text
+Incoming message
+  -> analysis
+  -> validated classification
+  -> proposed reply draft
+  -> user review/edit
+  -> explicit approval
+  -> explicit Send click
+  -> Gmail
 ```
 
-Keep that key stable. Replacing it makes previously stored OAuth credentials
-undecryptable and requires Gmail reconnection. If the Google OAuth consent
-screen is in testing mode, add the Gmail address as a test user.
+Analysis and draft generation may be queued when their feature flags are enabled. Sending is never automatic.
+
+### Sales to quotation flow
+
+```text
+Sales-related incoming message
+  -> structured sales requirement
+  -> user correction and review
+  -> quotation draft
+  -> backend price/discount/delivery/tax calculation
+  -> submit for approval
+  -> reviewer approval
+  -> final PDF
+  -> unapproved Gmail draft with PDF
+  -> explicit email approval and Send
+```
+
+## Security architecture
+
+- All business records carry an `organization_id`.
+- API queries scope resources to the authenticated organization.
+- Cross-organization resources are returned as not found.
+- Role checks are enforced in backend dependencies and services.
+- Passwords use Argon2 hashes.
+- JWT signing keys are loaded from environment secrets.
+- Gmail OAuth access and refresh tokens are encrypted with Fernet.
+- OAuth state is stored temporarily in Redis and consumed once.
+- OAuth credentials are not exposed to the frontend.
+- AI prompts treat email content as untrusted input.
+- Sensitive-data redaction can be enabled before AI calls.
+- HTML email and generated reply HTML are sanitized before display.
+- SQL logging hides bound parameter values.
+- Quotation PDFs live outside frontend public directories.
+- PDF download requires authentication and organization ownership.
+- Stored PDFs use non-guessable names plus SHA-256 integrity hashes.
+- Email, AI, sales, and quotation actions produce audit events without full confidential bodies or secrets.
+
+Do not commit `.env`. The repository tracks only `.env.example`.
 
 ## Prerequisites
 
-- Docker Desktop with Docker Compose v2 (recommended)
-- For native development: Node.js 22+, pnpm 10, Python 3.12, PostgreSQL 16, Redis 7
+Recommended:
 
-## Quick start with Docker
+- Docker Desktop
+- Docker Compose v2
+- Git
 
-From the repository root:
+For native development:
+
+- Python 3.12
+- Node.js 22
+- pnpm matching the lockfile
+- PostgreSQL 16
+- Redis 7
+
+## Quick start
+
+### Windows PowerShell
+
+```powershell
+Copy-Item .env.example .env
+docker-compose up --build
+```
+
+### macOS or Linux
 
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-The backend container applies Alembic migrations automatically before starting.
-Add the development seed data after the services are healthy:
+The backend applies `alembic upgrade head` before starting.
 
-```bash
-docker compose exec backend python -m app.db.seed
-```
-
-Development credentials (local seed data only):
-
-- Admin: `admin@example.com` / `AdminPass123!`
-- Sales manager: `manager@example.com` / `ManagerPass123!`
-
-On PowerShell, copy the environment file with:
+Check service status:
 
 ```powershell
-Copy-Item .env.example .env
-docker compose up --build
+docker-compose ps
+Invoke-RestMethod http://localhost:8000/health
+Invoke-RestMethod http://localhost:8000/api/v1/system/status
+Invoke-WebRequest http://localhost:3000
 ```
 
-Change `JWT_SECRET_KEY` and database credentials before using any shared or
-deployed environment. The Gmail and AI values may remain empty at this stage.
+Optional local development seed:
 
-To stop containers:
-
-```bash
-docker compose down
+```powershell
+docker-compose exec backend python -m app.db.seed
 ```
 
-To stop containers and erase local PostgreSQL and Redis volumes:
+Development-only seed users:
 
-```bash
-docker compose down --volumes
+- `admin@example.com` / `AdminPass123!`
+- `manager@example.com` / `ManagerPass123!`
+
+Never use these credentials in a shared, staging, or production environment.
+
+Stop the stack:
+
+```powershell
+docker-compose down
 ```
+
+Delete disposable local database and Redis volumes:
+
+```powershell
+docker-compose down --volumes
+```
+
+The last command permanently deletes local Compose data.
 
 ## Native development
 
-First copy `.env.example` to `.env`. When services run on the host, change the
-hostnames in these values from Docker service names to `localhost`:
+Start PostgreSQL and Redis:
+
+```powershell
+docker-compose up -d postgres redis
+```
+
+For host-native backend execution, use `localhost` rather than Compose service names:
 
 ```dotenv
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/ai_email_agent
+DATABASE_URL=postgresql+asyncpg://postgres:your-password@localhost:5432/ai_email_agent
 REDIS_URL=redis://localhost:6379/0
 ```
 
-Start infrastructure only:
-
-```bash
-docker compose up -d postgres redis
-```
-
-Backend setup and run:
+Backend:
 
 ```powershell
 cd apps/api
@@ -127,93 +372,386 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 alembic upgrade head
-python -m app.db.seed
 uvicorn app.main:app --reload --port 8000
 ```
 
-On macOS/Linux, activate Python with `source .venv/bin/activate`.
+Frontend, in another terminal:
 
-Frontend setup and run in a second terminal:
-
-```bash
+```powershell
 cd apps/web
 corepack enable
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-## Tests and checks
+## Environment variables
+
+| Variable | Purpose | Production guidance |
+| --- | --- | --- |
+| `APP_NAME` | Display and backend application name | Set explicitly |
+| `APP_ENV` | `development`, `test`, `staging`, or `production` | Use `production` |
+| `DEBUG` | Debug behavior and logging | `false` |
+| `FRONTEND_URL` | Public frontend origin used by CORS | Exact HTTPS origin |
+| `BACKEND_URL` | Public backend URL | Exact HTTPS URL |
+| `DATABASE_URL` | Async SQLAlchemy PostgreSQL URL | Secret-managed URL |
+| `POSTGRES_DB` | Compose database name | Do not use defaults |
+| `POSTGRES_USER` | Compose database user | Dedicated application user |
+| `POSTGRES_PASSWORD` | Compose database password | Strong secret |
+| `REDIS_URL` | Redis connection URL | Use authentication/TLS when available |
+| `JWT_SECRET_KEY` | JWT signing secret | At least 32 random characters |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Access-token lifetime | Keep short |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh-token lifetime | Match security policy |
+| `GMAIL_CLIENT_ID` | Google OAuth client ID | Secret manager/config |
+| `GMAIL_CLIENT_SECRET` | Google OAuth client secret | Secret manager |
+| `GMAIL_REDIRECT_URI` | Exact Google callback URI | Public backend HTTPS callback |
+| `OAUTH_TOKEN_ENCRYPTION_KEY` | Fernet token-encryption key | Stable, backed-up secret |
+| `AI_PROVIDER` | AI integration implementation | Supported provider name |
+| `AI_API_KEY` | AI provider credential | Secret manager |
+| `AI_MODEL` | Model identifier | Pin an approved model |
+| `AI_TIMEOUT_SECONDS` | Provider request timeout | Tune to provider |
+| `AI_MAX_RETRIES` | Temporary-failure retry count | Keep bounded |
+| `AI_TEMPERATURE` | Generation temperature | Low for business workflows |
+| `AUTO_ANALYZE_INCOMING_EMAILS` | Analyze newly synced messages | Enable deliberately |
+| `AUTO_GENERATE_REPLY_DRAFTS` | Generate drafts after analysis | Drafts still require approval |
+| `AI_REDACT_SENSITIVE_DATA` | Redact detected secrets before AI calls | Keep `true` |
+| `SALES_EXTRACTION_MAX_CONTEXT_CHARS` | Maximum extraction context | Tune within validation limits |
+| `ALLOW_SELF_APPROVAL` | Allow quotation creator to approve | Normally `false` |
+| `MAX_MANUAL_DISCOUNT_PERCENTAGE` | Manual discount authorization ceiling | Match commercial policy |
+| `QUOTATION_STORAGE_PATH` | Protected PDF storage root | Use persistent private storage |
+
+Generate required secrets:
+
+```powershell
+# Fernet key
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+
+# JWT secret
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Changing `OAUTH_TOKEN_ENCRYPTION_KEY` makes stored Gmail credentials unreadable. Keep it stable and back it up securely.
+
+## Database and migrations
+
+The Compose backend automatically upgrades the database before Uvicorn starts. For controlled deployment pipelines, run migrations as a separate release step before starting new application instances.
+
+```powershell
+docker-compose exec -T backend alembic upgrade head
+docker-compose exec -T backend alembic current
+docker-compose exec -T backend alembic check
+```
+
+Create a migration:
+
+```powershell
+cd apps/api
+alembic revision --autogenerate -m "describe_change"
+alembic upgrade head
+alembic check
+```
+
+Migration rules:
+
+- Never edit a migration already applied to a persistent environment.
+- Add a corrective migration instead.
+- Back up PostgreSQL before production schema changes.
+- Run `alembic check` in CI.
+- Test both a clean database upgrade and an upgrade from the previous release.
+
+## Tests and quality checks
 
 Backend:
 
-```bash
+```powershell
 cd apps/api
-python -m pytest
+python -m pytest -q
+python -m pytest tests/test_phase5.py -q
+python -m compileall -q app
+python -m pip check
 ```
 
 Frontend:
 
-```bash
+```powershell
 cd apps/web
-pnpm typecheck
+pnpm install --frozen-lockfile
 pnpm test
+pnpm exec tsc --noEmit
 pnpm build
+pnpm audit --prod
 ```
 
-Create and apply future database migrations:
+Docker:
 
-```bash
-cd apps/api
-alembic revision --autogenerate -m "describe change"
-alembic upgrade head
+```powershell
+docker-compose build backend frontend
+docker-compose up -d --force-recreate backend frontend
+docker-compose ps
+docker-compose logs --tail=200 backend frontend
 ```
 
-## URLs
+Automated tests mock Gmail and AI calls. They do not send real messages or call a live AI provider.
+
+## API and application URLs
+
+Local services:
 
 - Frontend: <http://localhost:3000>
-- Backend health: <http://localhost:8000/health>
+- API health: <http://localhost:8000/health>
 - System status: <http://localhost:8000/api/v1/system/status>
-- OpenAPI docs: <http://localhost:8000/docs>
+- OpenAPI UI: <http://localhost:8000/docs>
+- OpenAPI schema: <http://localhost:8000/openapi.json>
 
-Application pages:
+Frontend routes:
 
-- Login: <http://localhost:3000/login>
-- Registration: <http://localhost:3000/register>
-- Dashboard: <http://localhost:3000/dashboard>
-- Customers: <http://localhost:3000/customers>
-- Products: <http://localhost:3000/products>
-- Organization settings: <http://localhost:3000/settings/organization>
-- User management: <http://localhost:3000/settings/users>
-- Email connection: <http://localhost:3000/settings/email>
-- Business inbox: <http://localhost:3000/inbox>
+- `/login`
+- `/register`
+- `/dashboard`
+- `/inbox`
+- `/inbox/[thread-id]`
+- `/customers`
+- `/products`
+- `/quotes`
+- `/settings/email`
+- `/settings/organization`
+- `/settings/users`
 
-## Phase 2 verification
-
-After configuring Google OAuth:
-
-1. Sign in and open `/settings/email`.
-2. Click **Connect Gmail**, approve `gmail.readonly` and `gmail.send`, then
-   confirm the connected address appears.
-3. Click **Sync inbox** and open `/inbox`.
-4. Open a thread, write a reply, and click **Save local draft**.
-5. Review it and click **Send email**. The application never sends a draft
-   automatically.
-
-Useful API endpoints:
+Major API groups:
 
 ```text
-GET  /api/v1/integrations/gmail/connect
-GET  /api/v1/integrations/gmail/callback
-GET  /api/v1/integrations/gmail/status
-POST /api/v1/integrations/gmail/disconnect
-POST /api/v1/email/sync
-GET  /api/v1/email/threads
-GET  /api/v1/email/threads/{thread_id}
-POST /api/v1/email/threads/{thread_id}/draft-reply
-POST /api/v1/email/drafts/{draft_id}/send
+/api/v1/auth
+/api/v1/organization
+/api/v1/customers
+/api/v1/products
+/api/v1/integrations/gmail
+/api/v1/email
+/api/v1/ai/email
+/api/v1/sales-requirements
+/api/v1/quotes
+/api/v1/dashboard
+/api/v1/system
 ```
 
-When all services are healthy, the system endpoint returns:
+Use `/docs` for the complete generated endpoint and schema reference.
+
+## Gmail configuration
+
+1. Create or select a Google Cloud project.
+2. Enable the Gmail API.
+3. Configure an OAuth consent screen.
+4. Create an OAuth 2.0 Web application.
+5. Add the exact callback URL.
+
+Local callback:
+
+```text
+http://localhost:8000/api/v1/integrations/gmail/callback
+```
+
+Production callback example:
+
+```text
+https://api.example.com/api/v1/integrations/gmail/callback
+```
+
+Configure:
+
+```dotenv
+GMAIL_CLIENT_ID=your-client-id
+GMAIL_CLIENT_SECRET=your-client-secret
+GMAIL_REDIRECT_URI=https://api.example.com/api/v1/integrations/gmail/callback
+OAUTH_TOKEN_ENCRYPTION_KEY=your-stable-fernet-key
+```
+
+Required Gmail scopes:
+
+- `gmail.readonly`
+- `gmail.send`
+
+The application requests offline access. Users grant Google access through OAuth; the application never asks for Gmail passwords.
+
+## AI configuration
+
+```dotenv
+AI_PROVIDER=openai
+AI_API_KEY=your-provider-key
+AI_MODEL=your-approved-model
+AI_TIMEOUT_SECONDS=30
+AI_MAX_RETRIES=2
+AI_TEMPERATURE=0.2
+AI_REDACT_SENSITIVE_DATA=true
+AUTO_ANALYZE_INCOMING_EMAILS=false
+AUTO_GENERATE_REPLY_DRAFTS=false
+```
+
+Provider logic belongs in `apps/api/app/integrations/ai.py`. Structured responses are validated by Pydantic before persistence. Invalid output is retried once where supported and then recorded as failed.
+
+Do not enable automatic analysis or draft generation until data-processing, privacy, cost, and provider-retention requirements have been reviewed. These flags never authorize automatic sending.
+
+## Quotation architecture
+
+The backend is authoritative for commercial calculations. The frontend displays totals returned by the API and must not calculate trusted totals.
+
+Price resolution:
+
+1. Active customer-specific product price.
+2. Active organization product price.
+3. Authorized manual price with a reason.
+4. Reject calculation.
+
+Calculation order:
+
+1. Base price.
+2. Quantity discount.
+3. Customer discount.
+4. Authorized manual line discount.
+5. Discounted line subtotal.
+6. Order discount.
+7. Delivery.
+8. Tax.
+9. Grand total.
+
+Money uses Python `Decimal`, PostgreSQL `numeric`, and `ROUND_HALF_UP`. Calculation snapshots preserve price sources, rule IDs, rates, rounding policy, and totals so historical approved versions do not silently change.
+
+Final PDFs require approved quotations. The API authorizes every download, validates organization ownership, stores a file hash and size, and never returns a server filesystem path.
+
+## Production hosting
+
+The included `docker-compose.yml` is a development and single-host baseline. It is not a complete high-availability production platform.
+
+### Recommended topology
+
+```mermaid
+flowchart TB
+    DNS["DNS"] --> EDGE["TLS load balancer / reverse proxy"]
+    EDGE --> WEB["Next.js service"]
+    EDGE --> API["FastAPI service"]
+    API --> PG[("Managed PostgreSQL")]
+    API --> RD[("Managed Redis")]
+    API --> OBJ["Private persistent document storage"]
+    API --> GM["Gmail API"]
+    API --> AIP["AI provider"]
+    LOG["Central logs and monitoring"] --- WEB
+    LOG --- API
+```
+
+### Hosting choices
+
+The containers can run on any platform that supports Docker images and persistent configuration, for example:
+
+- A managed container service for frontend and backend.
+- A virtual machine with Docker Compose behind a TLS reverse proxy.
+- Kubernetes when the operational complexity is justified.
+
+Use managed PostgreSQL and Redis for production where possible. Do not expose PostgreSQL or Redis directly to the public internet.
+
+### Domain layout
+
+Recommended:
+
+```text
+https://app.example.com       Next.js
+https://api.example.com       FastAPI
+https://api.example.com/docs  Optional; restrict or disable publicly
+```
+
+Set:
+
+```dotenv
+FRONTEND_URL=https://app.example.com
+BACKEND_URL=https://api.example.com
+GMAIL_REDIRECT_URI=https://api.example.com/api/v1/integrations/gmail/callback
+APP_ENV=production
+DEBUG=false
+```
+
+Update the Google OAuth authorized redirect URI to the exact production callback.
+
+### Reverse proxy requirements
+
+- Terminate TLS with a valid certificate.
+- Forward `Host`, client IP, and HTTPS scheme headers.
+- Route the frontend and API without changing `/api/v1`.
+- Set request-size limits appropriate for email attachments and PDFs.
+- Use timeouts longer than ordinary API requests for controlled synchronization operations.
+- Add rate limiting for authentication, OAuth, synchronization, AI, PDF, and send endpoints.
+- Do not cache authenticated API responses.
+
+### Production container deployment
+
+Build immutable images:
+
+```powershell
+docker build -t your-registry/ai-email-web:VERSION apps/web
+docker build -t your-registry/ai-email-api:VERSION apps/api
+docker push your-registry/ai-email-web:VERSION
+docker push your-registry/ai-email-api:VERSION
+```
+
+Deployment order:
+
+1. Back up PostgreSQL.
+2. Deploy configuration and secrets.
+3. Run `alembic upgrade head` once as a release job.
+4. Start or roll out the backend.
+5. Verify `/health` and `/api/v1/system/status`.
+6. Start or roll out the frontend.
+7. Run smoke tests.
+8. Review logs before enabling traffic fully.
+
+Do not run concurrent migration commands from every backend replica. The development Compose command does this for convenience; a production platform should use a single migration job.
+
+### Persistent storage
+
+`QUOTATION_STORAGE_PATH` currently uses local filesystem storage. Production deployments must mount a private persistent volume that survives container replacement and is included in backups.
+
+For multiple backend replicas, local per-container storage is insufficient. Use a shared private volume or implement an object-storage adapter before scaling horizontally. Object storage is not currently implemented.
+
+### Secrets
+
+Store production secrets in the hosting platform's secret manager, not in:
+
+- Git
+- Docker images
+- Compose files
+- frontend environment variables
+- CI logs
+- shell history
+
+Back up the OAuth encryption key separately. Losing it requires every organization to reconnect Gmail.
+
+### CORS and browser configuration
+
+`FRONTEND_URL` must be the exact public frontend origin. Avoid wildcard CORS with credential-bearing endpoints. `NEXT_PUBLIC_BACKEND_URL` is compiled into the frontend image and must contain the public browser-accessible API URL, not an internal Docker hostname.
+
+### Production readiness checklist
+
+- [ ] `APP_ENV=production`
+- [ ] `DEBUG=false`
+- [ ] Strong database password
+- [ ] Random JWT signing secret
+- [ ] Stable backed-up Fernet key
+- [ ] TLS on frontend, API, database, and Redis connections where supported
+- [ ] Exact CORS origin
+- [ ] Exact Gmail production callback
+- [ ] Managed or backed-up PostgreSQL
+- [ ] Persistent private PDF storage
+- [ ] Redis persistence or managed failover appropriate to OAuth state requirements
+- [ ] Migration release job
+- [ ] Central logs with secret redaction
+- [ ] Metrics, uptime checks, and alerts
+- [ ] Authentication and API rate limits
+- [ ] Database restore test
+- [ ] Gmail and AI provider privacy review
+- [ ] Phase 5 completion gate satisfied before production quotation use
+
+## Operations
+
+### Health checks
+
+`GET /health` verifies API process availability.
+
+`GET /api/v1/system/status` verifies API, PostgreSQL, and Redis connectivity:
 
 ```json
 {
@@ -223,117 +761,157 @@ When all services are healthy, the system endpoint returns:
 }
 ```
 
-## Environment validation
+Use `/health` for container liveness. Use system status carefully for readiness and internal monitoring.
 
-Backend settings are validated during startup. Required URLs must be valid,
-`APP_ENV` must be one of `development`, `test`, `staging`, or `production`, the
-database URL must use the async PostgreSQL driver, and `JWT_SECRET_KEY` must
-contain at least 32 characters. Startup fails early with a Pydantic validation
-message when configuration is invalid.
+### Logs
 
-## Common setup errors
+```powershell
+docker-compose logs --tail=200 backend frontend
+docker-compose logs -f backend
+```
 
-### `.env` file not found
+Logs must not contain OAuth tokens, AI keys, JWT secrets, database passwords, complete confidential email bodies, hidden prompts, PDF binary data, or SQL bind parameters.
 
-Copy `.env.example` to `.env` in the repository root before running Compose.
+### PostgreSQL backups
 
-### Database or Redis shows `disconnected`
+Example single-host logical backup:
 
-Run `docker compose ps` and inspect logs with `docker compose logs postgres redis
-backend`. For native development, use `localhost` in `DATABASE_URL` and
-`REDIS_URL`; inside Compose, use the service names `postgres` and `redis`.
+```powershell
+docker-compose exec -T postgres pg_dump -U postgres -d ai_email_agent -Fc > ai_email_agent.dump
+```
+
+Restore into an empty test database first:
+
+```powershell
+pg_restore --clean --if-exists --no-owner --dbname=your_test_database ai_email_agent.dump
+```
+
+For production, use the managed database provider's automated backups plus periodic restore drills. Protect backup files as confidential data.
+
+### Redis
+
+Redis stores short-lived OAuth state and may support background-task coordination. The development stack enables append-only persistence. Production retention, authentication, encryption, and failover should follow the selected Redis service.
+
+### Scaling
+
+- Next.js instances are stateless and can scale horizontally.
+- FastAPI instances can scale horizontally after document storage is shared.
+- PostgreSQL connection pool sizes must account for every API replica.
+- Redis must be reachable by every API replica.
+- Manual inbox synchronization currently performs Gmail work through the API/background-task structure; a durable queue is not yet implemented.
+
+### Monitoring recommendations
+
+Monitor:
+
+- Frontend and API availability
+- API latency and error rate
+- PostgreSQL connections, locks, storage, and slow queries
+- Redis availability and memory
+- Gmail OAuth refresh failures
+- Synchronization failures and duplicate rates
+- AI provider latency, failure rate, and token usage
+- Draft approvals, send failures, and audit events
+- PDF generation/storage failures
+- Disk or object-storage capacity
+
+## Troubleshooting
+
+### Docker engine pipe not found
+
+Example:
+
+```text
+open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified
+```
+
+Start Docker Desktop, wait for the Linux engine to become ready, then run:
+
+```powershell
+docker version
+docker-compose up --build
+```
+
+### Git dubious ownership
+
+When Codex and the Windows account have different filesystem identities:
+
+```powershell
+git config --global --add safe.directory "C:/Users/USER/OneDrive/Documents/Email Automation & Qoute Genertion/ai-email-sales-agent"
+```
+
+Only mark directories you trust as safe.
+
+### Database or Redis is disconnected
+
+```powershell
+docker-compose ps
+docker-compose logs postgres redis backend
+```
+
+Use `postgres` and `redis` as hosts inside Compose. Use `localhost` for host-native processes.
+
+### PostgreSQL password was changed but authentication still fails
+
+PostgreSQL initializes credentials only when the volume is first created. For disposable local data:
+
+```powershell
+docker-compose down --volumes
+docker-compose up --build
+```
+
+This deletes the local database.
 
 ### Port already in use
 
-Stop the process using ports 3000, 8000, 5432, or 6379, or change the host-side
-port mapping in `docker-compose.yml`.
+Check ports 3000, 8000, 5432, and 6379. Stop the conflicting service or change only the host-side Compose mapping.
 
-### PostgreSQL password changed but login still fails
+### Gmail callback mismatch
 
-PostgreSQL credentials are initialized only when its data volume is first
-created. For disposable local data, run `docker compose down --volumes`, then
-start again. This deletes the local development database.
+The URI configured in Google Cloud must exactly equal `GMAIL_REDIRECT_URI`, including scheme, domain, port, path, and trailing-slash behavior.
 
-### Frontend reports disconnected during startup
+### Gmail returns no refresh token
 
-Wait for the backend health check to complete and refresh the page. If running
-natively, ensure `BACKEND_URL=http://localhost:8000` is available to the Next.js
-server process.
+Disconnect and reconnect with consent. Confirm the application requests offline access and the Google consent screen/user configuration is correct.
 
-### PowerShell blocks virtual environment activation
+### Existing Gmail tokens cannot be decrypted
 
-Use `Set-ExecutionPolicy -Scope Process Bypass`, then activate again, or invoke
-the virtual environment executables directly.
+The `OAUTH_TOKEN_ENCRYPTION_KEY` changed or is invalid. Restore the original key or reconnect affected Gmail accounts.
 
-## Current folder structure
+### Frontend cannot reach the API
 
-```text
-ai-email-sales-agent/
-├── apps/
-│   ├── web/
-│   │   ├── app/
-│   │   ├── components/
-│   │   ├── lib/
-│   │   ├── services/
-│   │   ├── types/
-│   │   ├── public/
-│   │   ├── Dockerfile
-│   │   └── package.json
-│   └── api/
-│       ├── app/
-│       │   ├── api/v1/
-│       │   ├── core/
-│       │   ├── db/
-│       │   ├── models/
-│       │   ├── schemas/
-│       │   ├── services/
-│       │   ├── repositories/
-│       │   ├── integrations/
-│       │   ├── agents/
-│       │   ├── workers/
-│       │   └── main.py
-│       ├── alembic/
-│       ├── tests/
-│       ├── requirements.txt
-│       └── Dockerfile
-├── storage/
-│   ├── documents/
-│   └── quotations/
-├── infrastructure/docker/
-├── docker-compose.yml
-├── .env.example
-├── .gitignore
-└── README.md
-```
-## Phase 3: AI-assisted email review
+- Browser-facing `NEXT_PUBLIC_BACKEND_URL` must use a URL reachable by the browser.
+- Server-side `BACKEND_URL` may use `http://backend:8000` inside Compose.
+- Verify CORS uses the exact frontend origin.
 
-Phase 3 adds organization-isolated email classification and professional reply drafts. AI-generated replies are never sent automatically: a permitted reviewer must inspect and approve a complete draft before an authenticated user can explicitly send it through the existing Gmail thread.
+### PowerShell blocks virtual-environment activation
 
-Configure the provider in `.env`:
-
-```env
-AI_PROVIDER=openai
-AI_API_KEY=your-provider-key
-AI_MODEL=gpt-4.1-mini
-AI_TIMEOUT_SECONDS=30
-AI_MAX_RETRIES=2
-AI_TEMPERATURE=0.2
-AUTO_ANALYZE_INCOMING_EMAILS=false
-AUTO_GENERATE_REPLY_DRAFTS=false
-AI_REDACT_SENSITIVE_DATA=true
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\.venv\Scripts\Activate.ps1
 ```
 
-Keep both automation flags disabled for a fully manual workflow. When automatic analysis or draft generation is enabled, sending still requires explicit approval and an explicit Send action.
+### OneDrive causes dependency or permission errors
 
-Manual verification:
+OneDrive can lock `node_modules` during tests or builds. Pause synchronization temporarily or clone the repository to a non-synchronized development directory such as `C:\dev\ai-email-sales-agent`.
 
-1. Connect Gmail and synchronize an incoming message.
-2. Open its inbox thread and select **Analyze**.
-3. Review the category, confidence, urgency, requested actions, customer match, and any security warning.
-4. Select a tone and generate a reply.
-5. Review and edit the complete draft, then save changes.
-6. Approve the draft with an admin, sales manager, or reviewer account.
-7. Confirm Send is unavailable before approval and enabled after approval.
-8. Select **Send approved reply** and confirm it remains in the original Gmail thread.
+## Limitations and roadmap boundaries
 
-AI provider calls are mocked by automated tests; tests never send confidential email content to a real provider.
+Not implemented:
+
+- RAG and company-document retrieval
+- Semantic product search
+- Autonomous product selection
+- Automatic email sending
+- Gmail push notifications
+- Durable distributed background queue
+- CRM or ERP integration
+- Inventory reservation
+- Payment processing
+- Production object-storage adapter
+
+Before treating Phase 5 as production-ready, complete its full backend/frontend test matrix and the documented multi-role manual verification, including pricing, approval, PDF authorization, Gmail attachment, revisions, stale commercial data, concurrency, and organization isolation.
+
+## License
+
+No license has been declared. Add an appropriate license before distributing or accepting external contributions.
