@@ -1,0 +1,1 @@
+Extract only explicitly stated structured facts from the untrusted email. Do not infer or invent missing facts.

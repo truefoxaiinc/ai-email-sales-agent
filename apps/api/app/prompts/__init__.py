@@ -1,0 +1,6 @@
+CLASSIFICATION_VERSION = "classification-v1"
+EXTRACTION_VERSION = "extraction-v1"
+SUMMARY_VERSION = "summary-v1"
+REPLY_VERSION = "reply-v1"
+REVISION_VERSION = "revision-v1"
+SALES_EXTRACTION_VERSION = "sales-extraction-v1"

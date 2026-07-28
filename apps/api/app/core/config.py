@@ -1,0 +1,106 @@
+from functools import lru_cache
+from typing import Literal
+from decimal import Decimal
+import base64
+
+from pydantic import AnyHttpUrl, Field, RedisDsn, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    app_name: str = Field(min_length=1)
+    app_env: Literal["development", "test", "staging", "production"]
+    debug: bool
+    frontend_url: AnyHttpUrl
+    backend_url: AnyHttpUrl
+    database_url: str = Field(min_length=1)
+    postgres_db: str = Field(min_length=1)
+    postgres_user: str = Field(min_length=1)
+    postgres_password: SecretStr
+    redis_url: RedisDsn
+    jwt_secret_key: SecretStr = Field(min_length=32)
+    access_token_expire_minutes: int = Field(default=30, ge=1)
+    refresh_token_expire_days: int = Field(default=7, ge=1)
+    gmail_client_id: str = ""
+    gmail_client_secret: SecretStr = SecretStr("")
+    gmail_redirect_uri: AnyHttpUrl
+    oauth_token_encryption_key: SecretStr = Field(min_length=44, max_length=44)
+    ai_api_key: SecretStr = SecretStr("")
+    ai_provider: Literal["openai"] = "openai"
+    ai_model: str = Field(default="gpt-4.1-mini", min_length=1, max_length=100)
+    ai_timeout_seconds: float = Field(default=30, ge=1, le=120)
+    ai_max_retries: int = Field(default=2, ge=0, le=5)
+    ai_temperature: float = Field(default=0.2, ge=0, le=2)
+    auto_analyze_incoming_emails: bool = False
+    auto_generate_reply_drafts: bool = False
+    ai_redact_sensitive_data: bool = True
+    sales_extraction_max_context_chars: int = Field(default=24_000, ge=2_000, le=100_000)
+    allow_self_approval: bool = False
+    max_manual_discount_percentage: Decimal = Field(default=Decimal("20"), ge=0, le=100)
+    quotation_storage_path: str = "storage/quotations"
+
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../../.env"),
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    @field_validator("database_url")
+    @classmethod
+    def validate_database_url(cls, value: str) -> str:
+        if not value.startswith(("postgresql+asyncpg://", "sqlite+aiosqlite://")):
+            raise ValueError(
+                "DATABASE_URL must use postgresql+asyncpg:// "
+                "(sqlite+aiosqlite:// is allowed for tests)"
+            )
+        return value
+
+    @field_validator("postgres_password")
+    @classmethod
+    def validate_postgres_password(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value():
+            raise ValueError("POSTGRES_PASSWORD must not be empty")
+        return value
+
+    @field_validator("oauth_token_encryption_key")
+    @classmethod
+    def validate_oauth_encryption_key(cls, value: SecretStr) -> SecretStr:
+        try:
+            decoded = base64.urlsafe_b64decode(value.get_secret_value().encode())
+        except (ValueError, TypeError):
+            raise ValueError(
+                "OAUTH_TOKEN_ENCRYPTION_KEY must be a valid Fernet key"
+            ) from None
+        if len(decoded) != 32:
+            raise ValueError(
+                "OAUTH_TOKEN_ENCRYPTION_KEY must encode exactly 32 bytes"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def validate_environment_consistency(self) -> "Settings":
+        if self.app_env == "production" and self.debug:
+            raise ValueError("DEBUG must be false in production")
+        if self.auto_generate_reply_drafts and not self.auto_analyze_incoming_emails:
+            raise ValueError(
+                "AUTO_GENERATE_REPLY_DRAFTS requires AUTO_ANALYZE_INCOMING_EMAILS"
+            )
+        if self.app_env == "production":
+            if self.jwt_secret_key.get_secret_value().startswith("replace-with-"):
+                raise ValueError("JWT_SECRET_KEY must be replaced in production")
+            if self.postgres_password.get_secret_value() == "postgres":
+                raise ValueError("POSTGRES_PASSWORD must be replaced in production")
+            if (
+                self.oauth_token_encryption_key.get_secret_value()
+                == "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+            ):
+                raise ValueError(
+                    "OAUTH_TOKEN_ENCRYPTION_KEY must be replaced in production"
+                )
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]
