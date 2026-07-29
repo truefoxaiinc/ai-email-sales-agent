@@ -140,7 +140,13 @@ class QuoteDocument(UUIDPrimaryKeyMixin, Base):
 
 class CustomerPrice(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__="customer_prices"
-    __table_args__=(Index("ix_customer_prices_lookup","organization_id","customer_id","product_id","currency"),)
+    __table_args__=(
+        Index("ix_customer_prices_lookup","organization_id","customer_id","product_id","currency"),
+        CheckConstraint("unit_price >= 0",name="ck_customer_prices_nonnegative"),
+        CheckConstraint("minimum_quantity > 0",name="ck_customer_prices_minimum_quantity"),
+        CheckConstraint("effective_until IS NULL OR effective_until >= effective_from",name="ck_customer_prices_dates"),
+        CheckConstraint("length(currency) = 3",name="ck_customer_prices_currency"),
+    )
     organization_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("organizations.id",ondelete="CASCADE"),index=True)
     customer_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("customers.id",ondelete="CASCADE"),index=True)
     product_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("products.id",ondelete="CASCADE"),index=True)
@@ -151,6 +157,12 @@ class CustomerPrice(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class QuantityDiscountRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__="quantity_discount_rules"
+    __table_args__=(
+        CheckConstraint("minimum_quantity > 0",name="ck_quantity_rules_minimum"),
+        CheckConstraint("maximum_quantity IS NULL OR maximum_quantity >= minimum_quantity",name="ck_quantity_rules_maximum"),
+        CheckConstraint("discount_value >= 0",name="ck_quantity_rules_nonnegative"),
+        CheckConstraint("effective_until IS NULL OR effective_until >= effective_from",name="ck_quantity_rules_dates"),
+    )
     organization_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("organizations.id",ondelete="CASCADE"),index=True)
     product_id: Mapped[uuid.UUID|None]=mapped_column(ForeignKey("products.id",ondelete="CASCADE"))
     product_category: Mapped[str|None]=mapped_column(String(100))
@@ -161,15 +173,28 @@ class QuantityDiscountRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class CustomerDiscountRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__="customer_discount_rules"
+    __table_args__=(
+        CheckConstraint("discount_value >= 0",name="ck_customer_rules_nonnegative"),
+        CheckConstraint("maximum_discount IS NULL OR maximum_discount >= 0",name="ck_customer_rules_maximum"),
+        CheckConstraint("effective_until IS NULL OR effective_until >= effective_from",name="ck_customer_rules_dates"),
+        CheckConstraint("currency IS NULL OR length(currency) = 3",name="ck_customer_rules_currency"),
+    )
     organization_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("organizations.id",ondelete="CASCADE"),index=True)
     customer_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("customers.id",ondelete="CASCADE"),index=True)
     product_id: Mapped[uuid.UUID|None]=mapped_column(ForeignKey("products.id",ondelete="CASCADE"))
     product_category: Mapped[str|None]=mapped_column(String(100)); discount_type: Mapped[DiscountType]=mapped_column(Enum(DiscountType,name="customer_rule_discount_type"))
     discount_value: Mapped[Decimal]=mapped_column(Numeric(18,4)); maximum_discount: Mapped[Decimal|None]=mapped_column(Numeric(18,4))
+    currency: Mapped[str|None]=mapped_column(String(3))
     effective_from: Mapped[date]=mapped_column(Date); effective_until: Mapped[date|None]=mapped_column(Date); priority: Mapped[int]=mapped_column(Integer,default=0); is_active: Mapped[bool]=mapped_column(Boolean,default=True)
 
 class OrderDiscountRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__="order_discount_rules"
+    __table_args__=(
+        CheckConstraint("minimum_subtotal >= 0",name="ck_order_rules_subtotal"),
+        CheckConstraint("discount_value >= 0",name="ck_order_rules_nonnegative"),
+        CheckConstraint("effective_until IS NULL OR effective_until >= effective_from",name="ck_order_rules_dates"),
+        CheckConstraint("length(currency) = 3",name="ck_order_rules_currency"),
+    )
     organization_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("organizations.id",ondelete="CASCADE"),index=True)
     minimum_subtotal: Mapped[Decimal]=mapped_column(Numeric(18,2)); discount_type: Mapped[DiscountType]=mapped_column(Enum(DiscountType,name="order_rule_discount_type"))
     discount_value: Mapped[Decimal]=mapped_column(Numeric(18,4)); currency: Mapped[str]=mapped_column(String(3))
@@ -177,6 +202,10 @@ class OrderDiscountRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class TaxRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__="tax_rules"
+    __table_args__=(
+        CheckConstraint("rate >= 0 AND rate <= 100",name="ck_tax_rules_rate"),
+        CheckConstraint("effective_until IS NULL OR effective_until >= effective_from",name="ck_tax_rules_dates"),
+    )
     organization_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("organizations.id",ondelete="CASCADE"),index=True)
     jurisdiction_label: Mapped[str]=mapped_column(String(200)); rate: Mapped[Decimal]=mapped_column(Numeric(7,4))
     product_category: Mapped[str|None]=mapped_column(String(100)); delivery_taxable: Mapped[bool]=mapped_column(Boolean,default=False)
@@ -184,6 +213,12 @@ class TaxRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class DeliveryRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__="delivery_rules"
+    __table_args__=(
+        CheckConstraint("fixed_fee IS NULL OR fixed_fee >= 0",name="ck_delivery_rules_fee"),
+        CheckConstraint("free_threshold IS NULL OR free_threshold >= 0",name="ck_delivery_rules_threshold"),
+        CheckConstraint("effective_until IS NULL OR effective_until >= effective_from",name="ck_delivery_rules_dates"),
+        CheckConstraint("length(currency) = 3",name="ck_delivery_rules_currency"),
+    )
     organization_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("organizations.id",ondelete="CASCADE"),index=True)
     rule_type: Mapped[DeliveryRuleType]=mapped_column(Enum(DeliveryRuleType,name="delivery_rule_type"))
     currency: Mapped[str]=mapped_column(String(3)); fixed_fee: Mapped[Decimal|None]=mapped_column(Numeric(18,2)); free_threshold: Mapped[Decimal|None]=mapped_column(Numeric(18,2))

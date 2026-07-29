@@ -466,6 +466,7 @@ Backend:
 cd apps/api
 python -m pytest -q
 python -m pytest tests/test_phase5.py -q
+python -m pytest -m postgres -q
 python -m compileall -q app
 python -m pip check
 ```
@@ -491,6 +492,14 @@ docker-compose logs --tail=200 backend frontend
 ```
 
 Automated tests mock Gmail and AI calls. They do not send real messages or call a live AI provider.
+
+PostgreSQL-marked tests use the isolated `postgres_test` Compose service on
+host port 5433 and only the dedicated `ai_email_agent_test` database. Start it
+with `docker-compose up -d postgres_test` before running the marked suite.
+They create it when necessary, reset its schema for repeatable integration
+tests, and never operate on the development `ai_email_agent` database. Keep
+Docker PostgreSQL running and set `POSTGRES_TEST_DATABASE_URL` when the local
+credentials or port differ from `.env.example`.
 
 ## API and application URLs
 

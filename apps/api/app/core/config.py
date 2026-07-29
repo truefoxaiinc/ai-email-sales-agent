@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     debug: bool
     frontend_url: AnyHttpUrl
     backend_url: AnyHttpUrl
+    cors_allowed_origins: str = ""
     database_url: str = Field(min_length=1)
     postgres_db: str = Field(min_length=1)
     postgres_user: str = Field(min_length=1)
@@ -99,6 +100,16 @@ class Settings(BaseSettings):
                     "OAUTH_TOKEN_ENCRYPTION_KEY must be replaced in production"
                 )
         return self
+
+    @property
+    def allowed_cors_origins(self) -> list[str]:
+        origins = {str(self.frontend_url).rstrip("/")}
+        origins.update(
+            origin.strip().rstrip("/")
+            for origin in self.cors_allowed_origins.split(",")
+            if origin.strip()
+        )
+        return sorted(origins)
 
 
 @lru_cache

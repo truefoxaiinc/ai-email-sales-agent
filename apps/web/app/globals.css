@@ -3,35 +3,95 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  --app-bg: 245 247 251;
+  --surface: 255 255 255;
+  --surface-soft: 248 250 252;
+  --border: 226 232 240;
+  --text: 15 23 42;
+  --muted: 100 116 139;
 }
+
+.dark {
+  color-scheme: dark;
+  --app-bg: 4 12 25;
+  --surface: 10 22 39;
+  --surface-soft: 13 27 47;
+  --border: 36 52 73;
+  --text: 241 245 249;
+  --muted: 148 163 184;
+}
+
+* { box-sizing: border-box; }
 
 body {
   min-height: 100vh;
   margin: 0;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background:
-    radial-gradient(circle at 20% 10%, rgb(30 64 175 / 25%), transparent 35%),
-    #070b14;
-  color: #e5e7eb;
+    radial-gradient(circle at 72% -10%, rgb(37 99 235 / 9%), transparent 34rem),
+    rgb(var(--app-bg));
+  color: rgb(var(--text));
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 @layer components {
   .panel {
-    @apply rounded-2xl border border-white/10 bg-slate-900/70 p-6 shadow-xl;
+    @apply rounded-2xl border p-5 shadow-sm transition-colors;
+    border-color: rgb(var(--border));
+    background: rgb(var(--surface));
   }
   .field {
-    @apply w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none transition focus:border-blue-500;
+    @apply w-full rounded-xl border px-3.5 py-2.5 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10;
+    border-color: rgb(var(--border));
+    background: rgb(var(--surface));
+    color: rgb(var(--text));
   }
   .label {
-    @apply mb-1 block text-sm font-medium text-slate-300;
+    @apply mb-1.5 block text-sm font-semibold;
+    color: rgb(var(--text));
   }
   .button {
-    @apply inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-blue-600/15 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .button-secondary {
-    @apply inline-flex items-center justify-center rounded-lg border border-slate-700 px-4 py-2 font-semibold text-slate-200 hover:bg-slate-800;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-slate-100 dark:hover:bg-slate-800;
+    border-color: rgb(var(--border));
+    background: rgb(var(--surface));
+    color: rgb(var(--text));
   }
-  .error {
-    @apply mt-1 text-sm text-rose-400;
+  .error { @apply mt-1 text-sm text-rose-500; }
+  .page-title { @apply text-3xl font-bold tracking-tight text-slate-950 dark:text-white; }
+  .muted { color: rgb(var(--muted)); }
+  .dashboard-card {
+    @apply rounded-2xl border p-5 shadow-sm;
+    border-color: rgb(var(--border));
+    background: linear-gradient(145deg, rgb(var(--surface)), rgb(var(--surface-soft)));
+  }
+}
+
+.panel .text-white {
+  color: rgb(var(--text));
+}
+
+.panel .text-slate-300,
+.panel .text-slate-400 {
+  color: rgb(var(--muted));
+}
+
+@media (min-width: 1024px) and (max-height: 780px) {
+  .laptop-login-form {
+    zoom: 0.87;
+  }
+
+  .laptop-login-marketing {
+    padding-top: 20px;
+    padding-bottom: 18px;
+  }
+
+  .laptop-login-panel {
+    padding-top: 12px;
+    padding-bottom: 12px;
   }
 }

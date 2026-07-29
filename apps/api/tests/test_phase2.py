@@ -266,6 +266,28 @@ def test_duplicate_synchronization(client: TestClient, admin_session: dict) -> N
     assert second.json()["skipped"] == 1
 
 
+def test_synchronization_accepts_long_gmail_attachment_metadata(
+    client: TestClient, admin_session: dict
+) -> None:
+    asyncio.run(insert_email_context(admin_session, include_message=False))
+    message = gmail_message(
+        message_id="long-attachment",
+        mime_type="multipart/mixed",
+        parts=[
+            {
+                "mimeType": "application/" + ("vnd.long." * 40),
+                "filename": "technical-specification.pdf",
+                "body": {"attachmentId": "opaque-" + ("a" * 500), "size": 123},
+            }
+        ],
+    )
+    app.dependency_overrides[get_gmail_service] = lambda: FakeGmail([message])
+    result = client.post("/api/v1/email/sync", headers=admin_session["headers"])
+    assert result.status_code == 200
+    assert result.json()["created"] == 1
+    assert result.json()["failed"] == 0
+
+
 def test_synchronization_isolates_malformed_message(
     client: TestClient, admin_session: dict
 ) -> None:

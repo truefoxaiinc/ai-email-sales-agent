@@ -31,10 +31,11 @@ export default function CustomerDetailPage() {
   if (!customer) return <LoadingState />;
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between"><h1 className="text-3xl font-bold text-white">{customer.company_name}</h1><button className="button-secondary" onClick={async () => { if (confirm("Delete this customer?")) { await api(`/customers/${id}`, { method: "DELETE" }); router.push("/customers"); } }}>Delete</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="muted text-sm">Customers <span className="px-2">›</span> Customer profile</p><h1 className="page-title mt-2">{customer.company_name}</h1><p className="muted mt-1 text-sm">{customer.customer_code} · {customer.is_active ? "Active customer" : "Inactive customer"}</p></div><button className="button-secondary border-rose-200 text-rose-600" onClick={async () => { if (confirm("Delete this customer?")) { await api(`/customers/${id}`, { method: "DELETE" }); router.push("/customers"); } }}>Delete customer</button></div>
       <CustomerForm customer={customer} />
-      <section className="panel">
-        <h2 className="text-xl font-bold text-white">Contacts</h2>
+      <section className="dashboard-card">
+        <h2 className="text-xl font-bold">Customer contacts</h2>
+        <p className="muted mt-1 text-sm">People associated with this business account.</p>
         <form className="mt-4 flex gap-3" onSubmit={addContact}><input className="field" placeholder="Contact full name" value={contactName} onChange={(event) => setContactName(event.target.value)} /><button className="button">Add</button></form>
         <div className="mt-5 space-y-2">{contacts.length === 0 ? <p className="text-slate-400">No contacts yet.</p> : contacts.map((contact) => <div key={contact.id} className="flex justify-between rounded-lg bg-slate-950 p-3"><span>{contact.full_name}</span><button className="text-rose-300" onClick={async () => { await api(`/customer-contacts/${contact.id}`, { method: "DELETE" }); await loadContacts(); }}>Remove</button></div>)}</div>
       </section>

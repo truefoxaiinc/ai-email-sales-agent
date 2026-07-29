@@ -1,5 +1,5 @@
-import { AuthForm } from "@/components/auth-form";
+import { LaptopLoginExperience } from "@/components/laptop-login-experience";
 
 export default function LoginPage() {
-  return <main className="grid min-h-screen place-items-center px-6 py-12"><AuthForm mode="login" /></main>;
+  return <LaptopLoginExperience />;
 }

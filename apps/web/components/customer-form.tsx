@@ -63,13 +63,14 @@ export function CustomerForm({ customer }: { customer?: Customer }) {
   );
 
   return (
-    <form className="panel grid gap-5 md:grid-cols-2" onSubmit={submit}>
+    <form className="dashboard-card grid gap-5 md:grid-cols-2" onSubmit={submit}>
+      <div className="border-b border-slate-200 pb-4 md:col-span-2 dark:border-slate-800"><h2 className="font-bold">Business information</h2><p className="muted mt-1 text-sm">Customer identity, contact details and commercial addresses.</p></div>
       {textField("company_name", "Company name")}
       {textField("customer_code", "Customer code")}
       {textField("email", "Email", "email")}
       {textField("phone", "Phone")}
       {textField("tax_number", "Tax number")}
-      <label className="flex items-center gap-2 self-end py-2 text-slate-300">
+      <label className="flex items-center gap-3 self-end rounded-xl border border-slate-200 p-3 text-sm font-medium dark:border-slate-700">
         <input type="checkbox" checked={values.is_active} onChange={(event) => setValues({ ...values, is_active: event.target.checked })} /> Active
       </label>
       {(["billing_address", "shipping_address", "notes"] as const).map((name) => (

@@ -56,8 +56,18 @@ class QuoteItemCreate(BaseModel):
     manual_discount_reason: str|None=Field(default=None,max_length=500)
     sort_order: int=Field(default=0,ge=0)
 
-class QuoteItemUpdate(QuoteItemCreate):
-    pass
+class QuoteItemUpdate(BaseModel):
+    product_id: uuid.UUID|None=None
+    name: str|None=Field(default=None,max_length=300)
+    description: str|None=Field(default=None,max_length=3000)
+    quantity: Decimal|None=Field(default=None,gt=0,max_digits=18,decimal_places=4)
+    unit: str|None=Field(default=None,max_length=50)
+    manual_unit_price: Decimal|None=Field(default=None,ge=0,max_digits=18,decimal_places=4)
+    manual_price_reason: str|None=Field(default=None,max_length=500)
+    discount_type: DiscountType|None=None
+    discount_value: Decimal|None=Field(default=None,ge=0)
+    manual_discount_reason: str|None=Field(default=None,max_length=500)
+    sort_order: int|None=Field(default=None,ge=0)
 
 class RejectQuote(BaseModel):
     reason: str=Field(min_length=1,max_length=500)

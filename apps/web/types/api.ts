@@ -93,6 +93,10 @@ export interface DashboardSummary {
   active_products: number;
   current_user: User;
   organization_name: string;
+  total_emails: number;
+  unread_threads: number;
+  total_quotes: number;
+  approved_quote_value: number;
 }
 
 export type EmailAccountStatus = "connected" | "needs_reconnection" | "disconnected";

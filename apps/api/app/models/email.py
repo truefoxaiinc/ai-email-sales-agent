@@ -108,9 +108,10 @@ class EmailAttachment(UUIDPrimaryKeyMixin, Base):
 
     organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     email_message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("email_messages.id", ondelete="CASCADE"), index=True)
-    provider_attachment_id: Mapped[str] = mapped_column(String(255))
+    # Gmail attachment IDs are opaque and may exceed 255 characters.
+    provider_attachment_id: Mapped[str] = mapped_column(Text)
     filename: Mapped[str] = mapped_column(String(1024))
-    mime_type: Mapped[str] = mapped_column(String(255))
+    mime_type: Mapped[str] = mapped_column(Text)
     size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
     local_storage_path: Mapped[str | None] = mapped_column(String(2048))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

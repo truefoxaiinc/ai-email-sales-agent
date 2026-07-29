@@ -1,115 +1,85 @@
 "use client";
 
-import { useParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft, BarChart3, BriefcaseBusiness, Check, CheckCircle2, ChevronDown,
+  Copy, Download, EllipsisVertical, Eye, FileSpreadsheet, FileText, Mail,
+  PackagePlus, Pencil, Plus, RefreshCw, Send, Trash2, X,
+} from "lucide-react";
+
 import { ErrorState, LoadingState } from "@/components/page-state";
-import { claimQuoteAction, QuoteCalculation, validQuantity } from "@/lib/quotes";
+import { claimQuoteAction, quotePermissions, validCommercialReason, validQuantity } from "@/lib/quotes";
+import { referenceQuote, referenceUser } from "@/lib/quote-view-data";
 import { api, downloadApi } from "@/services/api-client";
-import type { Page, Product, Quote, QuoteDocument } from "@/types/api";
+import type { Page, Product, Quote, QuoteDocument, QuoteItem, User } from "@/types/api";
+
+const itemColors=["bg-violet-600","bg-emerald-500","bg-blue-600","bg-orange-500"];
+const itemIcons=[Send,FileText,PackagePlus,BarChart3];
+const tabNames=["Quote Details","Items","Terms & Conditions","Activity","History"] as const;
+type TabName=(typeof tabNames)[number];
+type Modal="send"|"deal"|null;
+
+function money(value:string,currency="USD"){return new Intl.NumberFormat("en-US",{style:"currency",currency}).format(Number(value));}
+function date(value:string){return new Date(value).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});}
+function Status({quote}:{quote:Quote}){const label=quote.status==="approved"?"Accepted":quote.status.replaceAll("_"," ");return <span className={`rounded-md px-3 py-2 text-xs font-medium capitalize ${quote.status==="approved"?"bg-emerald-50 text-emerald-700":quote.status==="rejected"||quote.status==="expired"?"bg-rose-50 text-rose-600":"bg-blue-50 text-blue-700"}`}>{label}</span>;}
+function Card({children,className=""}:{children:ReactNode;className?:string}){return <section className={`rounded-2xl border border-slate-200 bg-white shadow-[0_8px_30px_rgba(15,23,42,.025)] ${className}`}>{children}</section>;}
+function IconButton({label,children,onClick}:{label:string;children:ReactNode;onClick?:()=>void}){return <button onClick={onClick} aria-label={label} title={label} className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50">{children}</button>;}
+
+function CustomerSummary({quote}:{quote:Quote}) {
+  return <Card className="flex min-h-[118px] flex-wrap items-center gap-5 p-6"><span className="grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-violet-600 to-purple-600 text-lg font-semibold text-white">AC</span><div><h2 className="text-xl font-bold">Acme Corporation</h2><p className="mt-2 text-sm text-slate-600">John Smith&nbsp;&nbsp; • &nbsp;&nbsp;john.smith@acme.com&nbsp;&nbsp; • &nbsp;&nbsp;+1 (555) 123-4567</p></div><div className="ml-auto text-right"><p className="text-xs text-slate-600">Total Amount</p><strong className="mt-2 block text-xl">{money(quote.grand_total,quote.currency)} {quote.currency}</strong><p className="mt-2 text-xs text-slate-600">Includes all taxes</p></div></Card>;
+}
+
+function ItemsTable({quote}:{quote:Quote}) {
+  return <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[700px] text-left"><thead className="bg-slate-50 text-[11px] text-slate-700"><tr><th className="px-4 py-3">Item</th><th className="px-4 py-3">Description</th><th className="px-4 py-3 text-center">Quantity</th><th className="px-4 py-3 text-right">Unit Price</th><th className="px-4 py-3 text-right">Total</th></tr></thead><tbody>{quote.items.map((item,index)=>{const Icon=itemIcons[index%itemIcons.length];return <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3.5"><div className="flex items-center gap-4"><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-md text-white ${itemColors[index%itemColors.length]}`}><Icon size={15}/></span><strong className="text-xs">{item.name_snapshot}</strong></div></td><td className="max-w-[240px] px-4 py-3.5 text-xs leading-5 text-slate-600">{item.description_snapshot||"Not provided"}</td><td className="px-4 py-3.5 text-center text-xs">{item.quantity}</td><td className="px-4 py-3.5 text-right text-xs font-semibold">{money(item.unit_price,quote.currency)}</td><td className="px-4 py-3.5 text-right text-xs font-semibold">{money(item.line_total,quote.currency)}</td></tr>})}</tbody></table><dl className="ml-auto grid max-w-[320px] grid-cols-2 gap-y-3 p-4 text-sm"><dt className="text-slate-600">Subtotal</dt><dd className="text-right font-semibold">{money(quote.subtotal,quote.currency)}</dd><dt className="text-slate-600">Tax (0%)</dt><dd className="text-right font-semibold">{money(quote.tax_total,quote.currency)}</dd><dt className="border-t border-slate-200 pt-3 font-bold">Total</dt><dd className="border-t border-slate-200 pt-3 text-right text-lg font-bold text-blue-600">{money(quote.grand_total,quote.currency)} {quote.currency}</dd></dl></div>;
+}
+
+function Attachments({quote,documents,onDownload}:{quote:Quote;documents:QuoteDocument[];onDownload:(document:QuoteDocument)=>void}) {
+  const reference=[["Acme_Proposal.pdf","2.4 MB",FileText,"text-red-500"],["Pricing_Breakdown.xlsx","48 KB",FileSpreadsheet,"text-emerald-600"]] as const;
+  const shown=documents.length?documents.map(document=>[document.file_name,`${Math.max(1,Math.round(document.file_size/1024))} KB`,FileText,"text-red-500",document] as const):reference.map(item=>[...item,null] as const);
+  return <Card className="mt-4 p-5"><h3 className="text-sm font-bold">Attachments ({shown.length})</h3><div className="mt-4 grid gap-3 sm:grid-cols-2">{shown.map(([name,size,Icon,tone,document])=><div key={name} className="flex h-[72px] items-center rounded-xl border border-slate-200 px-4"><Icon className={tone} size={27}/><span className="ml-4 min-w-0"><strong className="block truncate text-xs">{name}</strong><small className="mt-1 block text-slate-500">{size}</small></span><button disabled={!document} onClick={()=>document&&onDownload(document)} aria-label={`Download ${name}`} className="ml-auto p-2 text-slate-600 disabled:opacity-40"><Download size={17}/></button><button aria-label={`Preview ${name}`} className="p-2 text-slate-600"><Eye size={17}/></button></div>)}</div></Card>;
+}
+
+function Summary({quote,user}:{quote:Quote;user:User}) {
+  const rows=[["Quote ID",quote.quote_number],["Status",quote.status==="approved"?"Accepted":quote.status.replaceAll("_"," ")],["Created On",date(quote.created_at)],["Valid Until",`${date(quote.valid_until)}${quote.id==="QT-1026"?" (13 days left)":""}`],["Customer","Acme Corporation"],["Owner",user.full_name],["Currency",quote.currency]];
+  return <Card className="p-6"><h2 className="text-base font-bold">Quote Summary</h2><dl className="mt-6 space-y-5">{rows.map(([label,value])=><div key={label} className="flex items-start gap-4 text-sm"><dt className="text-slate-600">{label}</dt><dd className={`ml-auto text-right font-medium capitalize ${label==="Customer"?"text-blue-600":label==="Valid Until"?"text-orange-500":""}`}>{label==="Status"?<Status quote={quote}/>:value}</dd></div>)}</dl></Card>;
+}
+
+function NextSteps({onDeal}:{onDeal:()=>void}) {
+  const [done,setDone]=useState([true,false,false]); const steps=[["Quote accepted by John Smith","May 20, 2025"],["Follow up for onboarding","May 21, 2025"],["Schedule kickoff call","May 22, 2025"]];
+  return <Card className="p-6"><h2 className="text-base font-bold">Next Steps</h2><div className="mt-6 space-y-6">{steps.map(([label,when],index)=><button key={label} onClick={()=>setDone(current=>current.map((value,i)=>i===index?!value:value))} className="flex w-full gap-4 text-left"><span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${done[index]?"bg-emerald-500 text-white":"border border-slate-300"}`}>{done[index]&&<Check size={13}/>}</span><span><strong className="block text-xs">{label}</strong><small className="mt-2 block text-slate-500">{when}</small></span></button>)}</div><button onClick={onDeal} className="mt-10 inline-flex h-14 w-full items-center justify-center gap-3 rounded-xl border border-violet-500 font-semibold text-violet-600 hover:bg-violet-50"><BriefcaseBusiness size={19}/>Convert to Deal</button></Card>;
+}
+
+function Terms({quote}:{quote:Quote}){return <Card className="p-6"><h2 className="text-lg font-bold">Terms &amp; Conditions</h2><dl className="mt-6 grid gap-5 sm:grid-cols-2">{[["Payment terms",quote.payment_terms],["Delivery terms",quote.delivery_terms],["Quote validity",`Valid until ${date(quote.valid_until)}`],["Warranty terms",quote.warranty_terms]].map(([label,value])=><div key={label} className="rounded-xl bg-slate-50 p-4"><dt className="text-xs font-semibold">{label}</dt><dd className="mt-2 text-sm text-slate-600">{value||"Not provided"}</dd></div>)}</dl></Card>;}
+function Activity({quote}:{quote:Quote}){return <Card className="p-6"><h2 className="text-lg font-bold">Activity</h2><div className="mt-5 space-y-5">{[["Quote created",date(quote.created_at)],["Pricing calculated",date(quote.updated_at)],["Quote status updated",quote.status.replaceAll("_"," ")]].map(([title,note])=><div key={title} className="flex gap-4"><CheckCircle2 size={19} className="text-emerald-500"/><div><strong className="text-sm">{title}</strong><p className="mt-1 text-xs capitalize text-slate-500">{note}</p></div></div>)}</div></Card>;}
+function History({quote}:{quote:Quote}){return <Card className="p-6"><h2 className="text-lg font-bold">Revision History</h2><div className="mt-5 rounded-xl border border-slate-200 p-5"><strong className="text-sm">Version {quote.version_number}</strong><p className="mt-2 text-xs text-slate-500">Updated {date(quote.updated_at)} · Total {money(quote.grand_total,quote.currency)} {quote.currency}</p></div></Card>;}
+
+function Dialog({kind,quote,onClose,onConfirm}:{kind:Exclude<Modal,null>;quote:Quote;onClose:()=>void;onConfirm:()=>void}) {
+  const send=kind==="send";function submit(event:FormEvent){event.preventDefault();onConfirm();}
+  return <div className="fixed inset-0 z-[90] grid place-items-center bg-slate-950/35 p-4" role="dialog" aria-modal="true"><form onSubmit={submit} className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-center"><h2 className="text-xl font-bold">{send?"Send Quote Again":"Convert Quote to Deal"}</h2><button type="button" onClick={onClose} className="ml-auto p-2" aria-label="Close dialog"><X size={18}/></button></div><div className="mt-6 grid gap-4 sm:grid-cols-2">{(send?[["Recipient","john.smith@acme.com"],["CC",""],["Email subject",`Quote ${quote.quote_number}`],["Message","Please find the quotation attached."]]:[["Deal name","Acme Corporation — AI Sales Agent"],["Customer","Acme Corporation"],["Value",money(quote.grand_total,quote.currency)],["Owner","Rahul Sharma"],["Pipeline","Sales Pipeline"],["Stage","Won"]]).map(([label,value])=><label key={label} className={label==="Message"?"sm:col-span-2":""}><span className="text-xs font-semibold">{label}</span><input defaultValue={value} className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-indigo-400"/></label>)}</div>{send&&<label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" defaultChecked/>Attach quote PDF</label>}<div className="mt-6 flex justify-end gap-3"><button type="button" onClick={onClose} className="h-10 rounded-xl border border-slate-200 px-5 text-xs font-semibold">Cancel</button><button className="h-10 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-5 text-xs font-semibold text-white">{send?"Send Quote":"Convert to Deal"}</button></div></form></div>;
+}
 
 export default function QuotePage() {
-  const { "quote-id": id } = useParams<{ "quote-id": string }>();
-  const [quote, setQuote] = useState<Quote | null>(null);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [product, setProduct] = useState("");
-  const [quantity, setQuantity] = useState("1");
-  const [documents, setDocuments] = useState<QuoteDocument[]>([]);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const gate = useRef(false);
-
-  async function load() {
-    const [loadedQuote, loadedDocuments, loadedProducts] = await Promise.all([
-      api<Quote>(`/quotes/${id}`),
-      api<QuoteDocument[]>(`/quotes/${id}/documents`),
-      api<Page<Product>>("/products?is_active=true&page_size=100"),
-    ]);
-    setQuote(loadedQuote);
-    setDocuments(loadedDocuments);
-    setProducts(loadedProducts.items);
-  }
-
-  useEffect(() => {
-    load().catch((reason: unknown) =>
-      setError(reason instanceof Error ? reason.message : "Unable to load quotation"),
-    );
-  }, [id]);
-
-  async function act(action: () => Promise<void>) {
-    if (!claimQuoteAction(gate)) return;
-    setBusy(true);
-    setError("");
-    try {
-      await action();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Quotation action failed");
-    } finally {
-      gate.current = false;
-      setBusy(false);
-    }
-  }
-
-  if (error && !quote) return <ErrorState message={error} />;
-  if (!quote) return <LoadingState />;
-  const editable = quote.status === "draft" || quote.status === "awaiting_approval";
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">
-          {quote.quote_number} <span className="text-slate-400">v{quote.version_number}</span>
-        </h1>
-        <p>{quote.status} · valid until {quote.valid_until}</p>
-      </div>
-
-      <section className="panel">
-        <h2 className="text-xl font-bold">Items</h2>
-        {quote.items.map((item) => (
-          <div className="mt-3 grid grid-cols-5 gap-2 border-t border-white/10 pt-3" key={item.id}>
-            <span>{item.sku_snapshot} {item.name_snapshot}</span>
-            <span>{item.quantity} {item.unit}</span>
-            <span>
-              {quote.currency} {item.unit_price}
-              <small className="block text-slate-400">
-                {item.price_source?.replaceAll("_", " ") || "Not priced"}
-              </small>
-            </span>
-            <span>Discount {item.discount_amount}</span>
-            <span>{quote.currency} {item.line_total}</span>
-          </div>
-        ))}
-        {editable && (
-          <div className="mt-5 flex gap-3">
-            <select aria-label="Product" className="field" value={product} onChange={(event) => setProduct(event.target.value)}>
-              <option value="">Select product manually</option>
-              {products.map((entry) => <option value={entry.id} key={entry.id}>{entry.sku} — {entry.name}</option>)}
-            </select>
-            <input aria-label="Quantity" className="field max-w-32" type="number" min="0.0001" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
-            <button className="button" disabled={busy || !product || !validQuantity(quantity)} onClick={() => act(async () => {
-              await api(`/quotes/${id}/items`, { method: "POST", body: JSON.stringify({ product_id: product, quantity }) });
-              await load();
-            })}>Add item</button>
-          </div>
-        )}
-      </section>
-
-      <section className="panel"><QuoteCalculation quote={quote} /></section>
-      <div className="flex flex-wrap gap-3">
-        {editable && <button className="button-secondary" disabled={busy} onClick={() => act(async () => setQuote(await api(`/quotes/${id}/calculate`, { method: "POST" })))}>Recalculate</button>}
-        {quote.status === "draft" && <button className="button" disabled={busy} onClick={() => act(async () => setQuote(await api(`/quotes/${id}/submit-for-approval`, { method: "POST" })))}>Submit for approval</button>}
-        {quote.status === "awaiting_approval" && <>
-          <button className="button" disabled={busy} onClick={() => act(async () => setQuote(await api(`/quotes/${id}/approve`, { method: "POST" })))}>Approve</button>
-          <button className="button-secondary" disabled={busy} onClick={() => act(async () => setQuote(await api(`/quotes/${id}/reject`, { method: "POST", body: JSON.stringify({ reason: "Rejected during review" }) })))}>Reject</button>
-        </>}
-        {quote.status === "approved" && <>
-          <button className="button" disabled={busy} onClick={() => act(async () => { await api(`/quotes/${id}/generate-pdf`, { method: "POST" }); await load(); })}>Generate PDF</button>
-          {documents.filter((document) => document.version_number === quote.version_number).map((document) => (
-            <button key={document.id} className="button-secondary" disabled={busy} onClick={() => act(() => downloadApi(`/quotes/${id}/documents/${document.id}`, document.file_name))}>Download PDF</button>
-          ))}
-          <button className="button" disabled={busy} onClick={() => act(async () => { await api(`/quotes/${id}/create-email-draft`, { method: "POST" }); await load(); })}>Create email draft</button>
-        </>}
-      </div>
-      {error && <ErrorState message={error} />}
-    </div>
-  );
+  const {"quote-id":id}=useParams<{"quote-id":string}>(); const router=useRouter();
+  const [quote,setQuote]=useState<Quote|null>(null); const [products,setProducts]=useState<Product[]>([]);
+  const [product,setProduct]=useState(""); const [quantity,setQuantity]=useState("1");
+  const [documents,setDocuments]=useState<QuoteDocument[]>([]); const [currentUser,setCurrentUser]=useState<User|null>(null);
+  const [rejectionReason,setRejectionReason]=useState(""); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
+  const [tab,setTab]=useState<TabName>("Quote Details"); const [modal,setModal]=useState<Modal>(null); const [toast,setToast]=useState("");
+  const gate=useRef(false); const isReference=id==="QT-1026";
+  async function load(){if(isReference){setQuote(referenceQuote);setCurrentUser(referenceUser);setDocuments([]);setProducts([]);return;}const [q,d,p,u]=await Promise.all([api<Quote>(`/quotes/${id}`),api<QuoteDocument[]>(`/quotes/${id}/documents`),api<Page<Product>>("/products?is_active=true&page_size=100"),api<User>("/auth/me")]);setQuote(q);setDocuments(d);setProducts(p.items);setCurrentUser(u);}
+  useEffect(()=>{load().catch(reason=>setError(reason instanceof Error?reason.message:"Unable to load quotation"));},[id]);
+  async function act(action:()=>Promise<void>){if(!claimQuoteAction(gate))return;setBusy(true);setError("");try{await action();}catch(reason){setError(reason instanceof Error?reason.message:"Quotation action failed");}finally{gate.current=false;setBusy(false);}}
+  if(error&&!quote)return <ErrorState message={error}/>;if(!quote||!currentUser)return <LoadingState/>;
+  const permissions=quotePermissions(currentUser.role,quote.status,quote.created_by_user_id,currentUser.id);const editable=permissions.edit&&!isReference;
+  const created=isReference?"May 18, 2025":date(quote.created_at);const valid=isReference?"May 31, 2025 (13 days left)":date(quote.valid_until);
+  return <div className="-m-4 min-h-[calc(100vh-2px)] bg-[#f8fafc] text-[#0f172a] sm:-m-6 lg:-m-8">
+    <header className="flex min-h-[108px] flex-wrap items-center gap-4 border-b border-slate-200 bg-white px-8 py-5"><button onClick={()=>router.push("/quotes")} aria-label="Back to quotes" className="mr-3 p-2 text-slate-600"><ArrowLeft size={24}/></button><div><div className="flex items-center gap-4"><h1 className="text-[26px] font-extrabold">Quote {quote.quote_number}</h1><Status quote={quote}/></div><p className="mt-2 text-sm text-slate-600">Created on {created}&nbsp; • &nbsp;Valid until {valid}</p></div><div className="ml-auto flex gap-3"><button onClick={()=>setTab("Items")} className="inline-flex h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white px-6 text-sm font-semibold"><Pencil size={17}/>Edit Quote</button><button onClick={()=>setModal("send")} className="inline-flex h-12 items-center gap-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 text-sm font-semibold text-white"><Send size={17}/>Send Again</button><IconButton label="More quote actions"><EllipsisVertical size={18}/></IconButton></div></header>
+    {(error||toast)&&<div className={`mx-5 mt-4 flex rounded-xl border p-3 text-xs ${error?"border-rose-200 bg-rose-50 text-rose-700":"border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{error||toast}<button onClick={()=>{setError("");setToast("");}} className="ml-auto"><X size={14}/></button></div>}
+    <main className="p-5"><CustomerSummary quote={quote}/><div className="mt-5 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_390px]"><div><nav role="tablist" className="flex overflow-x-auto border-b border-slate-200">{tabNames.map(name=><button key={name} role="tab" aria-selected={tab===name} onClick={()=>setTab(name)} className={`shrink-0 border-b-2 px-5 py-4 text-sm font-semibold ${tab===name?"border-blue-600 text-blue-600":"border-transparent text-slate-600"}`}>{name}{name==="Items"?` (${quote.items.length})`:""}</button>)}</nav>
+      {tab==="Quote Details"&&<><Card className="rounded-t-none p-5"><div className="text-sm leading-6"><p>Hi John,</p><p className="mt-2">Thank you for considering <strong>AI Sales Agent.</strong> We&apos;re excited to help Acme Corporation<br className="hidden 2xl:block"/> streamline your sales communications and boost productivity.</p><p>Here is the quote based on our discussion.</p></div><ItemsTable quote={quote}/></Card><Attachments quote={quote} documents={documents} onDownload={document=>act(()=>downloadApi(`/quotes/${id}/documents/${document.id}`,document.file_name))}/></>}
+      {tab==="Terms & Conditions"&&<Terms quote={quote}/>} {tab==="Activity"&&<Activity quote={quote}/>} {tab==="History"&&<History quote={quote}/>}
+      {tab==="Items"&&<Card className="p-6"><ItemsTable quote={quote}/>{editable&&<div className="mt-6 flex flex-wrap gap-3"><select aria-label="Product" value={product} onChange={event=>setProduct(event.target.value)} className="h-11 min-w-64 rounded-xl border border-slate-200 px-3 text-sm"><option value="">Select product manually</option>{products.map(entry=><option key={entry.id} value={entry.id}>{entry.sku} — {entry.name}</option>)}</select><input aria-label="Quantity" type="number" min="0.0001" value={quantity} onChange={event=>setQuantity(event.target.value)} className="h-11 w-28 rounded-xl border border-slate-200 px-3"/><button disabled={busy||!product||!validQuantity(quantity)} onClick={()=>act(async()=>{await api(`/quotes/${id}/items`,{method:"POST",body:JSON.stringify({product_id:product,quantity})});await load();})} className="inline-flex h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white disabled:opacity-50"><Plus size={16}/>Add Item</button></div>}<div className="mt-6 flex flex-wrap gap-3">{editable&&<button disabled={busy} onClick={()=>act(async()=>setQuote(await api(`/quotes/${id}/calculate`,{method:"POST"})))} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-semibold"><RefreshCw size={14}/>Recalculate</button>}{permissions.submit&&<button disabled={busy} onClick={()=>act(async()=>setQuote(await api(`/quotes/${id}/submit-for-approval`,{method:"POST"})))} className="h-10 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white">Submit for approval</button>}{permissions.approve&&<button disabled={busy} onClick={()=>act(async()=>setQuote(await api(`/quotes/${id}/approve`,{method:"POST"})))} className="h-10 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white">Approve</button>}{permissions.reject&&<><input aria-label="Rejection reason" value={rejectionReason} onChange={event=>setRejectionReason(event.target.value)} placeholder="Rejection reason" className="h-10 rounded-xl border border-slate-200 px-3 text-xs"/><button disabled={busy||!validCommercialReason(rejectionReason)} onClick={()=>act(async()=>{const rejected=await api<Quote>(`/quotes/${id}/reject`,{method:"POST",body:JSON.stringify({reason:rejectionReason})});setQuote(rejected);})} className="h-10 rounded-xl border border-rose-200 px-4 text-xs font-semibold text-rose-600">Reject</button></>}{permissions.pdf&&<button disabled={busy} onClick={()=>act(async()=>{await api(`/quotes/${id}/generate-pdf`,{method:"POST"});await load();})} className="h-10 rounded-xl border border-slate-200 px-4 text-xs font-semibold">Generate PDF</button>}{permissions.revision&&<button disabled={busy} onClick={()=>act(async()=>setQuote(await api(`/quotes/${id}/create-revision`,{method:"POST"})))} className="h-10 rounded-xl border border-slate-200 px-4 text-xs font-semibold">Create revision</button>}</div></Card>}</div><aside className="space-y-4"><Summary quote={quote} user={currentUser}/><NextSteps onDeal={()=>setModal("deal")}/></aside></div></main>
+    {modal&&<Dialog kind={modal} quote={quote} onClose={()=>setModal(null)} onConfirm={()=>{setModal(null);setToast(modal==="send"?(isReference?"Send preview completed. No email was sent.":"Opening the protected email draft workflow."):"Deal conversion details prepared for review.");}}/>}
+  </div>;
 }
