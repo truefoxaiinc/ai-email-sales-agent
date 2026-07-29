@@ -118,18 +118,33 @@ function AIAssistant({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
 
+  useEffect(() => {
+    let active=true;
+    api<AIReplyDraft[]>(`/email/threads/${threadId}/ai-replies`)
+      .then((drafts)=>{if(active&&drafts[0])setReply(drafts[0].text_body);})
+      .catch(()=>undefined);
+    return()=>{active=false;};
+  },[threadId]);
+
   async function regenerate() {
     setBusy(true);
     setStatus("");
     try {
-      let analysis: EmailAnalysis;
+      let analysis: EmailAnalysis|null=null;
       try {
         analysis = await api<EmailAnalysis>(`/email/threads/${threadId}/analysis`);
       } catch (reason) {
         if (!(reason instanceof ApiError && reason.status === 404)) throw reason;
-        analysis = await api<EmailAnalysis>(`/email/threads/${threadId}/analyze`, { method: "POST", body: JSON.stringify({ force: false }) });
       }
-      if (analysis.processing_status !== "completed") throw new Error("Email analysis is not complete.");
+      if (!analysis||analysis.processing_status!=="completed") {
+        analysis=await api<EmailAnalysis>(`/email/threads/${threadId}/analyze`,{
+          method:"POST",
+          body:JSON.stringify({force:Boolean(analysis)}),
+        });
+      }
+      if (analysis.processing_status !== "completed") {
+        throw new Error(analysis.error_message||"Email analysis could not be completed. Check the AI provider configuration.");
+      }
       const draft = await api<AIReplyDraft>(`/email/threads/${threadId}/generate-ai-reply`, {
         method: "POST",
         body: JSON.stringify({ tone: tone.toLowerCase(), language: null, additional_instructions: `Use a ${length.toLowerCase()} response length.` }),
@@ -169,7 +184,7 @@ function AIAssistant({
         <div className="flex gap-4"><span className="grid h-10 w-10 place-items-center rounded-full bg-white text-blue-600"><Sparkles size={19} /></span><div><p className="text-[11px] font-bold text-[#41527a]">AUTO-REPLY SUGGESTION</p><p className="mt-2 text-[12px] leading-5 text-[#41527a]">The AI will analyze the email and generate a professional reply tailored to your business and tone.</p></div></div>
       </div>
       <section className="mt-5 overflow-hidden rounded-xl border border-[#dde4ee]">
-        <div className="flex h-[54px] items-center border-b border-[#dde4ee] px-4"><Mail size={19} className="mr-3" /><h3 className="text-[15px] font-bold">Suggested Reply</h3><button onClick={regenerate} disabled={busy} className="ml-auto inline-flex h-8 items-center gap-2 rounded-lg border border-indigo-200 px-3 text-[11px] font-semibold text-indigo-600"><RefreshCw size={13} className={busy ? "animate-spin" : ""} />Regenerate</button></div>
+        <div className="flex h-[54px] items-center border-b border-[#dde4ee] px-4"><Mail size={19} className="mr-3" /><h3 className="text-[15px] font-bold">Suggested Reply</h3><button onClick={regenerate} disabled={busy} className="ml-auto inline-flex h-8 items-center gap-2 rounded-lg border border-indigo-200 px-3 text-[11px] font-semibold text-indigo-600 disabled:opacity-50"><RefreshCw size={13} className={busy ? "animate-spin" : ""} />{busy?"Generating…":reply?"Regenerate":"Generate Reply"}</button></div>
         <textarea value={reply} onChange={(event) => setReply(event.target.value)} aria-label="Suggested reply" className="h-[315px] w-full resize-none px-5 py-4 text-[12px] leading-[1.65] text-[#42527b] outline-none" />
         <div className="flex items-center justify-end gap-2 px-5 pb-3 text-[10px] text-[#65718e]">{reply.trim().split(/\s+/).length} words <Paperclip size={13} /></div>
       </section>

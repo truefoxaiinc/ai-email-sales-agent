@@ -2,9 +2,9 @@
 
 A multi-tenant business email and sales workflow application built with Next.js, FastAPI, PostgreSQL, Redis, Gmail OAuth, and an AI-provider abstraction.
 
-The system connects an organization Gmail account, synchronizes business email, classifies incoming messages, extracts sales requirements, prepares professional replies for human review, and supports an in-progress quotation workflow. AI-generated and quotation-related email drafts are never sent automatically.
+The system connects an organization Gmail account, synchronizes business email, classifies incoming messages, extracts sales requirements, prepares professional replies for human review, and supports a deterministic quotation workflow. AI-generated and quotation-related email drafts are never sent automatically.
 
-> Project status: Phases 1–4 are implemented. Phase 5 quotation work exists and is under stabilization. RAG, semantic product search, autonomous product selection, CRM integrations, inventory management, payment processing, and automatic email sending are not implemented.
+> Project status: Phases 1–5 are complete. The current work is production hardening only. RAG, semantic product search, autonomous product selection, CRM integrations, inventory management, payment processing, and automatic email sending are intentionally not implemented.
 
 ## Contents
 
@@ -73,7 +73,7 @@ The system connects an organization Gmail account, synchronizes business email, 
 - Clarification draft generation
 - Organization-isolated sales requirement APIs
 
-### Phase 5 — Quotation engine under stabilization
+### Phase 5 — Deterministic quotation engine
 
 - Quotation lifecycle and version snapshots
 - Customer and organization price resolution
@@ -83,7 +83,7 @@ The system connects an organization Gmail account, synchronizes business email, 
 - Controlled PDF generation and authorized download
 - Quotation PDF attachment to an unapproved Gmail draft
 
-Phase 5 is not considered complete until its full test and manual-verification matrix is finished.
+Phase 5 is complete. Future changes must preserve its deterministic pricing, approval, document, and human-review boundaries.
 
 ## Technology stack
 
@@ -159,7 +159,10 @@ ai-email-sales-agent/
 |   |   |       |-- 0003_ai_email_analysis.py
 |   |   |       |-- 0004_sales_requirements.py
 |   |   |       |-- 0005_quotation_engine.py
-|   |   |       `-- 0006_phase5_pricing_rules_stabilization.py
+|   |   |       |-- 0006_phase5_pricing_rules_stabilization.py
+|   |   |       |-- 0007_phase5_completion_constraints.py
+|   |   |       |-- 0008_gmail_attachment_metadata.py
+|   |   |       `-- 0009_production_query_indexes.py
 |   |   |-- app/
 |   |   |   |-- api/v1/
 |   |   |   |-- core/
@@ -393,6 +396,10 @@ pnpm dev
 | `DEBUG` | Debug behavior and logging | `false` |
 | `FRONTEND_URL` | Public frontend origin used by CORS | Exact HTTPS origin |
 | `BACKEND_URL` | Public backend URL | Exact HTTPS URL |
+| `CORS_ALLOWED_ORIGINS` | Additional browser origins | Exact comma-separated HTTPS origins; never `*` |
+| `TRUSTED_HOSTS` | Accepted HTTP Host values | Explicit public hostnames; never `*` |
+| `RATE_LIMITING_ENABLED` | Redis-backed sensitive-route limits | Keep `true` |
+| `SECURITY_HEADERS_ENABLED` | API response security headers | Keep `true` |
 | `DATABASE_URL` | Async SQLAlchemy PostgreSQL URL | Secret-managed URL |
 | `POSTGRES_DB` | Compose database name | Do not use defaults |
 | `POSTGRES_USER` | Compose database user | Dedicated application user |
@@ -749,10 +756,10 @@ Back up the OAuth encryption key separately. Losing it requires every organizati
 - [ ] Migration release job
 - [ ] Central logs with secret redaction
 - [ ] Metrics, uptime checks, and alerts
-- [ ] Authentication and API rate limits
+- [ ] Confirm authentication and sensitive API rate-limit thresholds
 - [ ] Database restore test
 - [ ] Gmail and AI provider privacy review
-- [ ] Phase 5 completion gate satisfied before production quotation use
+- [ ] Phase 5 regression suite and organization-isolation checks pass
 
 ## Operations
 
@@ -760,7 +767,9 @@ Back up the OAuth encryption key separately. Losing it requires every organizati
 
 `GET /health` verifies API process availability.
 
-`GET /api/v1/system/status` verifies API, PostgreSQL, and Redis connectivity:
+`GET /ready` verifies PostgreSQL, Redis, and writable quotation storage. It returns HTTP 503 until every required dependency is ready and is the Docker backend health check.
+
+`GET /api/v1/system/status` provides the authenticated operational status view:
 
 ```json
 {
@@ -770,7 +779,7 @@ Back up the OAuth encryption key separately. Losing it requires every organizati
 }
 ```
 
-Use `/health` for container liveness. Use system status carefully for readiness and internal monitoring.
+Use `/health` for process liveness and `/ready` for load-balancer or orchestrator readiness. Do not expose detailed operational endpoints to untrusted monitoring clients.
 
 ### Logs
 
@@ -919,7 +928,7 @@ Not implemented:
 - Payment processing
 - Production object-storage adapter
 
-Before treating Phase 5 as production-ready, complete its full backend/frontend test matrix and the documented multi-role manual verification, including pricing, approval, PDF authorization, Gmail attachment, revisions, stale commercial data, concurrency, and organization isolation.
+For every production release, rerun the backend/frontend test matrix and the documented multi-role verification for pricing, approval, PDF authorization, Gmail attachments, revisions, stale commercial data, concurrency, and organization isolation.
 
 ## License
 

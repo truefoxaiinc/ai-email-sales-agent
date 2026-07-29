@@ -53,6 +53,7 @@ class EmailThread(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("email_account_id", "provider_thread_id", name="uq_email_thread_provider"),
         Index("ix_email_threads_org_last", "organization_id", "last_message_at"),
+        Index("ix_email_threads_org_unread_last", "organization_id", "unread", "last_message_at"),
     )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
@@ -72,6 +73,7 @@ class EmailMessage(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("email_account_id", "provider_message_id", name="uq_email_message_provider"),
         Index("ix_email_messages_org_thread", "organization_id", "thread_id"),
+        Index("ix_email_messages_org_received", "organization_id", "received_at"),
     )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
@@ -138,6 +140,9 @@ class EmailDraft(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class AuditLog(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "audit_logs"
+    __table_args__ = (
+        Index("ix_audit_logs_org_created", "organization_id", "created_at"),
+    )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

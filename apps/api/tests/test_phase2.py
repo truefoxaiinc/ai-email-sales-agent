@@ -181,10 +181,16 @@ def test_plain_text_html_and_multipart_parsing() -> None:
     assert plain.sender_name == "Pat Buyer"
     assert plain.sender_email == "pat@example.com"
     html = parse_gmail_message(
-        gmail_message(mime_type="text/html", data="<p>Hello</p><script>alert(1)</script>")
+        gmail_message(
+            mime_type="text/html",
+            data='<p onclick="alert(1)">Hello</p><script>alert(1)</script>'
+            '<a href="javascript:alert(2)">bad</a>',
+        )
     )
     assert "<p>Hello</p>" in (html.html_body or "")
     assert "<script>" not in (html.html_body or "")
+    assert "onclick" not in (html.html_body or "")
+    assert "javascript:" not in (html.html_body or "")
     multipart = parse_gmail_message(
         gmail_message(
             mime_type="multipart/mixed",
@@ -199,6 +205,27 @@ def test_plain_text_html_and_multipart_parsing() -> None:
     )
     assert multipart.text_body == "Nested plain"
     assert len(multipart.attachments) == 1
+
+
+def test_attachment_metadata_is_safe_for_storage_and_download_headers() -> None:
+    parsed = parse_gmail_message(
+        gmail_message(
+            mime_type="multipart/mixed",
+            parts=[
+                {
+                    "mimeType": 'text/html\r\nContent-Disposition: attachment',
+                    "filename": '..\\..\\invoice.pdf"\r\nX-Injected: yes',
+                    "body": {"attachmentId": "a-unsafe", "size": 42},
+                }
+            ],
+        )
+    )
+    attachment = parsed.attachments[0]
+    assert "/" not in attachment.filename
+    assert "\\" not in attachment.filename
+    assert "\r" not in attachment.filename
+    assert "\n" not in attachment.filename
+    assert attachment.mime_type == "application/octet-stream"
 
 
 def test_oauth_state_validation(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

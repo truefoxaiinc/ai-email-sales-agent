@@ -2,6 +2,7 @@ from functools import lru_cache
 from typing import Literal
 from decimal import Decimal
 import base64
+from urllib.parse import urlparse
 
 from pydantic import AnyHttpUrl, Field, RedisDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -39,6 +40,9 @@ class Settings(BaseSettings):
     allow_self_approval: bool = False
     max_manual_discount_percentage: Decimal = Field(default=Decimal("20"), ge=0, le=100)
     quotation_storage_path: str = "storage/quotations"
+    trusted_hosts: str = "localhost,127.0.0.1,testserver"
+    rate_limiting_enabled: bool = True
+    security_headers_enabled: bool = True
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../../.env"),
@@ -99,6 +103,8 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "OAUTH_TOKEN_ENCRYPTION_KEY must be replaced in production"
                 )
+            if "*" in self.allowed_trusted_hosts:
+                raise ValueError("TRUSTED_HOSTS must not contain '*' in production")
         return self
 
     @property
@@ -110,6 +116,18 @@ class Settings(BaseSettings):
             if origin.strip()
         )
         return sorted(origins)
+
+    @property
+    def allowed_trusted_hosts(self) -> list[str]:
+        hosts = {
+            host.strip()
+            for host in self.trusted_hosts.split(",")
+            if host.strip()
+        }
+        for url in (str(self.frontend_url), str(self.backend_url)):
+            if hostname := urlparse(url).hostname:
+                hosts.add(hostname)
+        return sorted(hosts)
 
 
 @lru_cache

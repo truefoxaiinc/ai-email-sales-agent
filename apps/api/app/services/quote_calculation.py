@@ -209,6 +209,18 @@ async def calculate_quote(db: AsyncSession, quote: Quote) -> dict:
     )
     if not items:
         raise ValueError("At least one quotation item is required")
+    product_ids = {item.product_id for item in items if item.product_id}
+    product_by_id = {
+        product.id: product
+        for product in (
+            await db.scalars(
+                select(Product).where(
+                    Product.organization_id == quote.organization_id,
+                    Product.id.in_(product_ids),
+                )
+            )
+        ).all()
+    } if product_ids else {}
 
     rows = []
     subtotal = Decimal(0)
@@ -216,7 +228,7 @@ async def calculate_quote(db: AsyncSession, quote: Quote) -> dict:
     line_nets: list[Decimal] = []
     products: list[Product | None] = []
     for item in items:
-        product = await db.scalar(select(Product).where(Product.id == item.product_id, Product.organization_id == quote.organization_id)) if item.product_id else None
+        product = product_by_id.get(item.product_id) if item.product_id else None
         if not product and item.manual_unit_price is None:
             raise ValueError("Catalog product is unavailable")
         price, source, source_id, effective_from, effective_until = await resolve_price(db, item, quote)

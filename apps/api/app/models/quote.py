@@ -35,6 +35,7 @@ class Quote(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint("organization_id","quote_number",name="uq_quote_org_number"),
         UniqueConstraint("organization_id","quote_number","version_number",name="uq_quote_org_lineage_version"),
         Index("ix_quotes_org_status","organization_id","status"),
+        Index("ix_quotes_org_updated","organization_id","updated_at"),
         CheckConstraint("valid_until >= issue_date",name="ck_quote_dates"),
     )
     organization_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("organizations.id",ondelete="RESTRICT"),index=True)
@@ -84,7 +85,7 @@ class Quote(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class QuoteItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__="quote_items"
-    __table_args__=(Index("ix_quote_items_org_quote","organization_id","quote_id"),CheckConstraint("quantity > 0",name="ck_quote_item_quantity"),)
+    __table_args__=(Index("ix_quote_items_org_quote","organization_id","quote_id"),Index("ix_quote_items_quote_sort","quote_id","sort_order"),CheckConstraint("quantity > 0",name="ck_quote_item_quantity"),)
     organization_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("organizations.id",ondelete="RESTRICT"),index=True)
     quote_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("quotes.id",ondelete="RESTRICT"),index=True)
     product_id: Mapped[uuid.UUID|None]=mapped_column(ForeignKey("products.id",ondelete="RESTRICT"))

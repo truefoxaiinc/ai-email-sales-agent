@@ -1,4 +1,5 @@
 import base64
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import getaddresses, parseaddr
@@ -10,6 +11,18 @@ ALLOWED_TAGS = set(bleach.sanitizer.ALLOWED_TAGS).union(
     {"p", "br", "div", "span", "table", "thead", "tbody", "tr", "td", "th", "img"}
 )
 ALLOWED_ATTRIBUTES = {"a": ["href", "title"], "img": ["src", "alt"], "*": ["class"]}
+MIME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$")
+
+
+def safe_attachment_filename(value: str) -> str:
+    cleaned = "".join(character for character in value if character >= " " and character not in {'"', "\\"})
+    cleaned = cleaned.replace("/", "_").strip(" .")
+    return cleaned[:255] or "attachment"
+
+
+def safe_mime_type(value: str) -> str:
+    normalized = value.strip().lower()[:255]
+    return normalized if MIME_PATTERN.fullmatch(normalized) else "application/octet-stream"
 
 
 @dataclass
@@ -59,8 +72,8 @@ def _walk_parts(part: dict[str, Any], texts: list[str], htmls: list[str], attach
         attachments.append(
             ParsedAttachment(
                 provider_attachment_id=attachment_id,
-                filename=filename,
-                mime_type=mime_type or "application/octet-stream",
+                filename=safe_attachment_filename(filename),
+                mime_type=safe_mime_type(mime_type),
                 size_bytes=int(body.get("size", 0)),
             )
         )
