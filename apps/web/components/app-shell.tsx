@@ -7,7 +7,7 @@ import { BookOpen, Bot, LayoutDashboard, Users, Inbox, Zap, FileType2, Link2, Fi
 import { hasSession } from "@/services/api-client";
 
 const groups = [
-  { label: "", items: [{href:"/dashboard",label:"Dashboard",icon:LayoutDashboard}] },
+  { label: "", items: [{href:"/dashboard",label:"Dashboard",icon:LayoutDashboard},{href:"/copilot",label:"Sales Copilot",icon:Bot}] },
   { label: "CUSTOMERS", items: [{href:"/customers",label:"Customers",icon:Users}] },
   { label: "EMAIL", items: [{href:"/inbox",label:"Inbox",icon:Inbox,badge:"12"},{href:"/automations",label:"Automations",icon:Zap},{href:"/templates",label:"Templates",icon:FileType2},{href:"/settings/email",label:"Email Connections",icon:Link2}] },
   { label: "QUOTES", items: [{href:"/quotations",label:"Quotations",icon:FileText},{href:"/products",label:"Products & Services",icon:Package},{href:"/knowledge",label:"Knowledge",icon:BookOpen}] },

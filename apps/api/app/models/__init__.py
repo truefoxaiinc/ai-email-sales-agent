@@ -3,6 +3,7 @@ from app.models.organization import Organization
 from app.models.product import Product, ProductPrice
 from app.models.revoked_token import RevokedToken
 from app.models.user import User, UserRole
+from app.models.sales_copilot import SalesCopilotAction, SalesCopilotRecommendation, SalesCopilotRun, SalesCopilotSession
 from app.models.email import (
     AuditLog,
     DraftStatus,
@@ -33,6 +34,10 @@ __all__ = [
     "RevokedToken",
     "User",
     "UserRole",
+    "SalesCopilotSession",
+    "SalesCopilotRun",
+    "SalesCopilotRecommendation",
+    "SalesCopilotAction",
     "AuditLog",
     "DraftStatus",
     "EmailAccount",

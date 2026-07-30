@@ -28,6 +28,7 @@ export function validateRequirementEdit(values: {
 export function SalesRequirementCard({ requirement }: { requirement: SalesRequirement }) {
   return (
     <div className="grid gap-3 text-sm md:grid-cols-2">
+      <div className="md:col-span-2"><Link className="inline-flex rounded-lg bg-indigo-50 px-3 py-2 font-semibold text-indigo-700" href={`/copilot?sales_requirement_id=${requirement.id}`}>Open in Sales Copilot</Link></div>
       <p><span className="text-slate-400">Enquiry type:</span> {requirement.enquiry_type.replaceAll("_", " ")}</p>
       <p><span className="text-slate-400">Review status:</span> {requirement.status}</p>
       <p><span className="text-slate-400">Customer:</span> {provided(requirement.customer_name)}</p>

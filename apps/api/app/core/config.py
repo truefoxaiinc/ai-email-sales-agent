@@ -60,6 +60,13 @@ class Settings(BaseSettings):
     knowledge_answer_min_combined_score: float = Field(default=0.35, ge=0, le=1)
     knowledge_processing_max_retries: int = Field(default=3, ge=0, le=10)
     knowledge_allow_self_approval: bool = False
+    copilot_product_weight_technical: int = Field(default=35, ge=0, le=100)
+    copilot_product_weight_coverage: int = Field(default=30, ge=0, le=100)
+    copilot_product_weight_compliance: int = Field(default=15, ge=0, le=100)
+    copilot_product_weight_completeness: int = Field(default=10, ge=0, le=100)
+    copilot_product_weight_confidence: int = Field(default=5, ge=0, le=100)
+    copilot_product_weight_availability: int = Field(default=5, ge=0, le=100)
+    copilot_product_missing_penalty: int = Field(default=20, ge=0, le=100)
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../../.env"),
@@ -112,6 +119,16 @@ class Settings(BaseSettings):
             raise ValueError("KNOWLEDGE_CHUNK_TARGET_TOKENS cannot exceed KNOWLEDGE_CHUNK_MAX_TOKENS")
         if self.knowledge_chunk_overlap_tokens >= self.knowledge_chunk_target_tokens:
             raise ValueError("KNOWLEDGE_CHUNK_OVERLAP_TOKENS must be smaller than the target")
+        product_weights = (
+            self.copilot_product_weight_technical
+            + self.copilot_product_weight_coverage
+            + self.copilot_product_weight_compliance
+            + self.copilot_product_weight_completeness
+            + self.copilot_product_weight_confidence
+            + self.copilot_product_weight_availability
+        )
+        if product_weights != 100:
+            raise ValueError("Copilot product scoring weights must total 100")
         if self.app_env == "production":
             if self.jwt_secret_key.get_secret_value().startswith("replace-with-"):
                 raise ValueError("JWT_SECRET_KEY must be replaced in production")

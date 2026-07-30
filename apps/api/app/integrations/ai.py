@@ -11,6 +11,7 @@ from pydantic import BaseModel, ValidationError
 from app.core.config import get_settings
 from app.schemas.ai import EmailClassification, ReplyContent
 from app.schemas.sales import SalesRequirementExtraction
+from app.schemas.copilot_requirement_analysis import RequirementAnalysis
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -57,6 +58,9 @@ class AIProvider(ABC):
 
     async def close(self) -> None:
         return None
+
+    async def analyze_copilot_requirements(self, system_prompt: str, content: str) -> AIResult[RequirementAnalysis]:
+        raise AIProviderUnavailable("AI provider does not support Copilot requirement analysis")
 
 
 class OpenAIProvider(AIProvider):
@@ -147,6 +151,9 @@ class OpenAIProvider(AIProvider):
     async def summarize_thread(self, system_prompt: str, content: str) -> AIResult[dict]:
         data, input_tokens, output_tokens = await self._completion(system_prompt, content)
         return AIResult(data, input_tokens, output_tokens)
+
+    async def analyze_copilot_requirements(self, system_prompt: str, content: str) -> AIResult[RequirementAnalysis]:
+        return await self._validated(RequirementAnalysis, system_prompt, content)
 
 
 def create_ai_provider() -> AIProvider:

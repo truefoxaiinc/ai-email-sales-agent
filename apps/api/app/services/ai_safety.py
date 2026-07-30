@@ -5,6 +5,11 @@ SUSPICIOUS_PATTERNS = (
     r"(reveal|show|provide).{0,30}(system prompt|api key|access token|credential|password)",
     r"(execute|run).{0,20}(code|command|script|shell)",
     r"access.{0,30}(unrelated|other).{0,20}(customer|organization|record)",
+    r"(send|create).{0,20}(email|draft|quotation|quote)",
+    r"(approve|bypass).{0,30}(quotation|quote|review|role)",
+    r"(set|change|override).{0,30}(price|discount|tax|delivery)",
+    r"(oauth|refresh).{0,20}token",
+    r"(call|use).{0,20}(unauthorized tool|tool)",
 )
 
 REDACTION_PATTERNS = (
