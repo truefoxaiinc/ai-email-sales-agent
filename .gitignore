@@ -11,9 +11,14 @@ __pycache__/
 .ruff_cache/
 .venv/
 venv/
+.phase6-acceptance/
 *.egg-info/
 alembic.ini.bak
 storage/documents/*
 storage/quotations/*
+storage/knowledge/*
+apps/api/storage/knowledge/*
 !storage/documents/.gitignore
 !storage/quotations/.gitignore
+!storage/knowledge/.gitignore
+!apps/api/storage/knowledge/.gitignore

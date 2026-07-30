@@ -4,7 +4,7 @@ A multi-tenant business email and sales workflow application built with Next.js,
 
 The system connects an organization Gmail account, synchronizes business email, classifies incoming messages, extracts sales requirements, prepares professional replies for human review, and supports a deterministic quotation workflow. AI-generated and quotation-related email drafts are never sent automatically.
 
-> Project status: Phases 1–5 are complete. The current work is production hardening only. RAG, semantic product search, autonomous product selection, CRM integrations, inventory management, payment processing, and automatic email sending are intentionally not implemented.
+> Project status: Version 1.1.0 completes Phases 1–6, including the Secure RAG Knowledge Base. Phase 7 has not started. Autonomous product selection, CRM integrations, inventory management, payment processing, and automatic email sending are intentionally not implemented.
 
 ## Contents
 
@@ -85,6 +85,36 @@ The system connects an organization Gmail account, synchronizes business email, 
 
 Phase 5 is complete. Future changes must preserve its deterministic pricing, approval, document, and human-review boundaries.
 
+### Phase 6 — Secure RAG knowledge base
+
+- Explicit PDF, DOCX, TXT, Markdown, and CSV uploads
+- Organization-scoped source approval lifecycle
+- Deterministic extraction and structure-aware chunking
+- OpenAI embedding-provider interface with bounded retries and batching
+- PostgreSQL pgvector similarity plus PostgreSQL full-text retrieval
+- Product and commercial-policy metadata filters
+- Grounded evidence responses with structured citations
+- Prompt-injection isolation: document instructions are always untrusted data
+- Optional knowledge lookup from sales-requirement and email-review workflows
+
+Only indexed sources are searchable. Phase 6 does not select products, calculate
+prices, modify quotations, approve commercial actions, or send email.
+
+### Version 1.1.0 release
+
+Version 1.1.0 adds the approved Phase 6 capabilities:
+
+- Secure organization-scoped RAG document management
+- PostgreSQL `pgvector` embeddings with HNSW indexing
+- Hybrid semantic and lexical retrieval
+- Grounded answers with explicit citations and insufficient-evidence handling
+- Knowledge upload, approval, rejection, processing, reprocessing, and archive workflow
+- Product and policy knowledge retrieval
+- Sales requirement and email-assistant knowledge integration
+
+Pricing and quotation calculations remain deterministic. Quotations remain
+human-controlled, and email sending remains manual. Phase 7 has not started.
+
 ## Technology stack
 
 | Layer | Technologies |
@@ -162,7 +192,8 @@ ai-email-sales-agent/
 |   |   |       |-- 0006_phase5_pricing_rules_stabilization.py
 |   |   |       |-- 0007_phase5_completion_constraints.py
 |   |   |       |-- 0008_gmail_attachment_metadata.py
-|   |   |       `-- 0009_production_query_indexes.py
+|   |   |       |-- 0009_production_query_indexes.py
+|   |   |       `-- 0010_phase6_knowledge_base.py
 |   |   |-- app/
 |   |   |   |-- api/v1/
 |   |   |   |-- core/
@@ -425,6 +456,23 @@ pnpm dev
 | `ALLOW_SELF_APPROVAL` | Allow quotation creator to approve | Normally `false` |
 | `MAX_MANUAL_DISCOUNT_PERCENTAGE` | Manual discount authorization ceiling | Match commercial policy |
 | `QUOTATION_STORAGE_PATH` | Protected PDF storage root | Use persistent private storage |
+| `KNOWLEDGE_STORAGE_PATH` | Protected source-file storage root | Use persistent private storage |
+| `KNOWLEDGE_MAX_FILE_SIZE` | Maximum compressed upload bytes | Set to an operationally safe limit |
+| `KNOWLEDGE_MAX_EXTRACTED_SIZE` | Maximum extracted/decompressed bytes | Protect memory and archive processing |
+| `KNOWLEDGE_MAX_CSV_ROWS` | CSV row ceiling | Keep bounded |
+| `KNOWLEDGE_MAX_CSV_COLUMNS` | CSV column ceiling | Keep bounded |
+| `KNOWLEDGE_CHUNK_TARGET_TOKENS` | Deterministic target chunk size | Default `600` |
+| `KNOWLEDGE_CHUNK_MAX_TOKENS` | Hard chunk ceiling | Default `800` |
+| `KNOWLEDGE_CHUNK_OVERLAP_TOKENS` | Adjacent chunk overlap | Default `80` |
+| `KNOWLEDGE_EMBEDDING_MODEL` | Approved embedding model | Pin an approved model |
+| `KNOWLEDGE_EMBEDDING_DIMENSIONS` | pgvector dimension contract | Must match migration (`1536`) |
+| `KNOWLEDGE_EMBEDDING_BATCH_SIZE` | Provider request batch size | Keep bounded |
+| `KNOWLEDGE_SEARCH_TOP_K` | Results returned to users | Keep context small |
+| `KNOWLEDGE_SEARCH_VECTOR_CANDIDATES` | Vector candidate ceiling | Tune using production data |
+| `KNOWLEDGE_SEARCH_LEXICAL_CANDIDATES` | Lexical candidate ceiling | Tune using production data |
+| `KNOWLEDGE_ANSWER_MIN_COMBINED_SCORE` | Minimum evidence score for grounded answers | Default `0.35`; tune using acceptance data |
+| `KNOWLEDGE_PROCESSING_MAX_RETRIES` | Embedding retry ceiling | Keep bounded |
+| `KNOWLEDGE_ALLOW_SELF_APPROVAL` | Permit uploader self-approval | Normally `false` |
 
 Generate required secrets:
 
@@ -441,6 +489,14 @@ Changing `OAUTH_TOKEN_ENCRYPTION_KEY` makes stored Gmail credentials unreadable.
 ## Database and migrations
 
 The Compose backend automatically upgrades the database before Uvicorn starts. For controlled deployment pipelines, run migrations as a separate release step before starting new application instances.
+
+Phase 6 uses the same PostgreSQL 16 data format with the
+`pgvector/pgvector:pg16` image. Back up PostgreSQL and verify a restore before
+changing an existing deployment image. Migration `0010_phase6_knowledge_base`
+uses `CREATE EXTENSION IF NOT EXISTS vector`; the production database role must
+be permitted to install the extension, or an administrator must install it
+before the migration. Rollback consists of restoring the pre-Phase-6 database
+backup and deploying the `v1.0.0` application images.
 
 ```powershell
 docker-compose exec -T backend alembic upgrade head
@@ -855,7 +911,7 @@ docker-compose up --build
 When Codex and the Windows account have different filesystem identities:
 
 ```powershell
-git config --global --add safe.directory "C:/Users/USER/OneDrive/Documents/Email Automation & Qoute Genertion/ai-email-sales-agent"
+git config --global --add safe.directory "C:/path/to/ai-email-sales-agent"
 ```
 
 Only mark directories you trust as safe.

@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
-import { Bot, LayoutDashboard, Users, Inbox, Zap, FileType2, Link2, FileText, Package, Building2, UserRoundCog, Settings, PanelLeftClose, Menu, X, MailCheck } from "lucide-react";
+import { BookOpen, Bot, LayoutDashboard, Users, Inbox, Zap, FileType2, Link2, FileText, Package, Building2, UserRoundCog, Settings, PanelLeftClose, Menu, X, MailCheck } from "lucide-react";
 import { hasSession } from "@/services/api-client";
 
 const groups = [
   { label: "", items: [{href:"/dashboard",label:"Dashboard",icon:LayoutDashboard}] },
   { label: "CUSTOMERS", items: [{href:"/customers",label:"Customers",icon:Users}] },
   { label: "EMAIL", items: [{href:"/inbox",label:"Inbox",icon:Inbox,badge:"12"},{href:"/automations",label:"Automations",icon:Zap},{href:"/templates",label:"Templates",icon:FileType2},{href:"/settings/email",label:"Email Connections",icon:Link2}] },
-  { label: "QUOTES", items: [{href:"/quotations",label:"Quotations",icon:FileText},{href:"/products",label:"Products & Services",icon:Package}] },
+  { label: "QUOTES", items: [{href:"/quotations",label:"Quotations",icon:FileText},{href:"/products",label:"Products & Services",icon:Package},{href:"/knowledge",label:"Knowledge",icon:BookOpen}] },
   { label: "MANAGEMENT", items: [{href:"/settings/organization",label:"Organization",icon:Building2},{href:"/settings/users",label:"Users & Roles",icon:UserRoundCog},{href:"/settings",label:"Settings",icon:Settings}] },
 ];
 

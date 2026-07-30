@@ -18,6 +18,8 @@ from app.schemas.sales import ExtractSalesRequirementsRequest, RejectSalesRequir
 from app.services.ai_analysis import add_usage
 from app.services.audit import add_audit_log
 from app.services.sales_requirements import calculated_missing_fields, determine_readiness, extract_sales_requirements, generate_clarification_draft, validate_review
+from app.schemas.knowledge import KnowledgeSearchRequest, KnowledgeSearchResponse
+from app.services.knowledge_retrieval import search_knowledge
 
 router = APIRouter(tags=["sales-requirements"])
 EDITORS = (UserRole.ADMIN, UserRole.SALES_MANAGER, UserRole.SALES_AGENT)
@@ -32,6 +34,17 @@ async def tenant_requirement(db: AsyncSession, organization_id: uuid.UUID, requi
     if not requirement:
         raise HTTPException(status_code=404, detail="Sales requirement not found")
     return requirement
+
+
+@router.post("/sales-requirements/{requirement_id}/knowledge/search", response_model=KnowledgeSearchResponse)
+async def search_requirement_knowledge(
+    requirement_id: uuid.UUID,
+    payload: KnowledgeSearchRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> KnowledgeSearchResponse:
+    await tenant_requirement(db, user.organization_id, requirement_id)
+    return await search_knowledge(db, user.organization_id, user.id, payload)
 
 
 @router.post("/ai/email/messages/{message_id}/extract-sales-requirements", response_model=SalesRequirementResponse)

@@ -4,6 +4,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.api.dependencies import get_current_user, require_roles
 from app.db.session import get_db
@@ -19,9 +20,31 @@ from app.schemas.product import (
     ProductResponse,
     ProductUpdate,
 )
+from app.models.knowledge import KnowledgeSource, KnowledgeSourceStatus
+from app.schemas.knowledge import KnowledgeSearchRequest, KnowledgeSearchResponse, KnowledgeSourceResponse
+from app.services.knowledge_retrieval import search_knowledge
 
 router = APIRouter(tags=["products"])
 write_roles = (UserRole.ADMIN, UserRole.SALES_MANAGER)
+
+
+@router.get("/products/{product_id}/knowledge", response_model=list[KnowledgeSourceResponse])
+async def product_knowledge(product_id: uuid.UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> list[KnowledgeSource]:
+    if not await db.scalar(select(Product.id).where(Product.id == product_id, Product.organization_id == user.organization_id)):
+        raise HTTPException(404, "Product not found")
+    return list((await db.scalars(select(KnowledgeSource).where(
+        KnowledgeSource.organization_id == user.organization_id,
+        KnowledgeSource.product_id == product_id,
+        KnowledgeSource.status == KnowledgeSourceStatus.INDEXED,
+        KnowledgeSource.deleted_at.is_(None),
+    ).order_by(KnowledgeSource.created_at.desc()))).all())
+
+
+@router.post("/products/{product_id}/knowledge/search", response_model=KnowledgeSearchResponse)
+async def search_product_knowledge(product_id: uuid.UUID, payload: KnowledgeSearchRequest, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> KnowledgeSearchResponse:
+    if not await db.scalar(select(Product.id).where(Product.id == product_id, Product.organization_id == user.organization_id)):
+        raise HTTPException(404, "Product not found")
+    return await search_knowledge(db, user.organization_id, user.id, payload.model_copy(update={"product_id": product_id}))
 
 
 async def commit_or_conflict(db: AsyncSession, message: str) -> None:

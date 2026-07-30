@@ -178,7 +178,8 @@ function AIAssistant({
       <div className="flex items-center">
         <span className="grid h-12 w-12 place-items-center rounded-full bg-violet-50 text-violet-600"><Sparkles size={22} /></span>
         <div className="ml-3"><h2 className="text-[19px] font-extrabold text-[#10142f]">AI Email Reply Assistant</h2><p className="mt-1 text-[11px] text-[#526181]">Generate a professional, context-aware reply</p></div>
-        <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-emerald-200 px-4 py-2 text-[11px] font-semibold"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />AI Enabled</span>
+        <Link href="/knowledge" className="ml-auto rounded-lg border border-indigo-200 px-3 py-2 text-[11px] font-semibold text-indigo-700">Retrieve approved knowledge</Link>
+        <span className="ml-2 inline-flex items-center gap-2 rounded-full border border-emerald-200 px-4 py-2 text-[11px] font-semibold"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />AI Enabled</span>
       </div>
       <div className="mt-6 rounded-xl border border-indigo-100 bg-indigo-50/60 p-5">
         <div className="flex gap-4"><span className="grid h-10 w-10 place-items-center rounded-full bg-white text-blue-600"><Sparkles size={19} /></span><div><p className="text-[11px] font-bold text-[#41527a]">AUTO-REPLY SUGGESTION</p><p className="mt-2 text-[12px] leading-5 text-[#41527a]">The AI will analyze the email and generate a professional reply tailored to your business and tone.</p></div></div>

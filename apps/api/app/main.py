@@ -16,6 +16,7 @@ from app.core.logging import configure_logging
 from app.core.redis import redis_client
 from app.db.session import engine
 from app.core.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
+from sqlalchemy import text
 
 settings = get_settings()
 configure_logging(settings.debug)
@@ -29,6 +30,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     storage_path.mkdir(parents=True, exist_ok=True)
     if not os.access(storage_path, os.W_OK):
         raise RuntimeError("Quotation storage path is not writable")
+    knowledge_path = Path(settings.knowledge_storage_path).resolve()
+    knowledge_path.mkdir(parents=True, exist_ok=True)
+    if not os.access(knowledge_path, os.W_OK):
+        raise RuntimeError("Knowledge storage path is not writable")
     yield
     await redis_client.aclose()
     await engine.dispose()
@@ -71,10 +76,21 @@ async def readiness() -> JSONResponse:
     state = await get_system_status(engine, redis_client)
     storage_path = Path(settings.quotation_storage_path).resolve()
     storage_ready = storage_path.is_dir() and os.access(storage_path, os.W_OK)
+    knowledge_path = Path(settings.knowledge_storage_path).resolve()
+    knowledge_storage_ready = knowledge_path.is_dir() and os.access(knowledge_path, os.W_OK)
+    vector_ready = True
+    if settings.database_url.startswith("postgresql"):
+        try:
+            async with engine.connect() as connection:
+                vector_ready = bool(await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname='vector')")))
+        except Exception:
+            vector_ready = False
     ready = (
         state.database == "connected"
         and state.redis == "connected"
         and storage_ready
+        and knowledge_storage_ready
+        and vector_ready
     )
     return JSONResponse(
         status_code=200 if ready else 503,
@@ -83,5 +99,7 @@ async def readiness() -> JSONResponse:
             "database": state.database,
             "redis": state.redis,
             "storage": "connected" if storage_ready else "disconnected",
+            "knowledge_storage": "connected" if knowledge_storage_ready else "disconnected",
+            "pgvector": "connected" if vector_ready else "disconnected",
         },
     )

@@ -78,7 +78,7 @@ export async function api<T>(
   const accessToken =
     typeof window !== "undefined" ? localStorage.getItem(tokenKeys.access) : null;
   const headers = new Headers(options.headers);
-  if (options.body) headers.set("Content-Type", "application/json");
+  if (options.body && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   const response = await fetch(`${backendUrl}/api/v1${path}`, {
     ...options,
