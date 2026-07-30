@@ -12,6 +12,7 @@ from app.api.v1.sales_requirements import router as sales_requirements_router
 from app.api.v1.quotes import router as quotes_router
 from app.api.v1.system import router as system_router
 from app.api.v1.knowledge import router as knowledge_router
+from app.api.v1.sales_copilot import router as sales_copilot_router
 
 api_router = APIRouter()
 api_router.include_router(auth_router)
@@ -26,3 +27,4 @@ api_router.include_router(quotes_router)
 api_router.include_router(organization_router)
 api_router.include_router(system_router)
 api_router.include_router(knowledge_router)
+api_router.include_router(sales_copilot_router)

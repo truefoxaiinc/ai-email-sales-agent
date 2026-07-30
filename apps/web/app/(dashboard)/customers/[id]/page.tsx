@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 
 import { CustomerForm } from "@/components/customer-form";
 import { ErrorState, LoadingState } from "@/components/page-state";
@@ -31,7 +32,7 @@ export default function CustomerDetailPage() {
   if (!customer) return <LoadingState />;
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="muted text-sm">Customers <span className="px-2">›</span> Customer profile</p><h1 className="page-title mt-2">{customer.company_name}</h1><p className="muted mt-1 text-sm">{customer.customer_code} · {customer.is_active ? "Active customer" : "Inactive customer"}</p></div><button className="button-secondary border-rose-200 text-rose-600" onClick={async () => { if (confirm("Delete this customer?")) { await api(`/customers/${id}`, { method: "DELETE" }); router.push("/customers"); } }}>Delete customer</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="muted text-sm">Customers <span className="px-2">›</span> Customer profile</p><h1 className="page-title mt-2">{customer.company_name}</h1><p className="muted mt-1 text-sm">{customer.customer_code} · {customer.is_active ? "Active customer" : "Inactive customer"}</p></div><div className="flex gap-3"><Link className="button" href={`/copilot?customer_id=${id}`}>Open Copilot</Link><button className="button-secondary border-rose-200 text-rose-600" onClick={async () => { if (confirm("Delete this customer?")) { await api(`/customers/${id}`, { method: "DELETE" }); router.push("/customers"); } }}>Delete customer</button></div></div>
       <CustomerForm customer={customer} />
       <section className="dashboard-card">
         <h2 className="text-xl font-bold">Customer contacts</h2>

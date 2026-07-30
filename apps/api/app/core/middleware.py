@@ -38,6 +38,8 @@ RATE_RULES = (
     RateRule(re.compile(r"^/api/v1/knowledge/search$"), frozenset({"POST"}), 30, 60),
     RateRule(re.compile(r"^/api/v1/knowledge/answer$"), frozenset({"POST"}), 10, 60),
     RateRule(re.compile(r"^/api/v1/knowledge/sources/.+/download$"), frozenset({"GET"}), 30, 60),
+    RateRule(re.compile(r"^/api/v1/copilot/sessions/.+/(analyze-requirements|detect-missing-information|retrieve-products)$"), frozenset({"POST"}), 6, 60),
+    RateRule(re.compile(r"^/api/v1/copilot/recommendations/.+/apply$"), frozenset({"POST"}), 10, 60),
 )
 
 

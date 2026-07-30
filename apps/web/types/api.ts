@@ -297,3 +297,75 @@ export interface KnowledgeSearchResult {chunk_id:string;source_id:string;source_
 export interface KnowledgeSearchResponse {query_id:string;results:KnowledgeSearchResult[]}
 export interface KnowledgeCitation {source_id:string;source_title:string;source_version:number;chunk_id:string;page_number:number|null;section_name:string|null;source_row_number:number|null;supporting_excerpt:string}
 export interface GroundedAnswer {answer_id:string;answer:string;citations:KnowledgeCitation[];grounded:boolean;confidence_label:string;review_status:string}
+
+export type CopilotSessionStatus = "active"|"awaiting_review"|"completed"|"cancelled"|"archived";
+export type CopilotRecommendationStatus = "draft"|"pending_review"|"accepted"|"rejected"|"superseded"|"applied";
+export interface CopilotSession {
+  id:string; organization_id:string; created_by_user_id:string; customer_id:string|null;
+  customer_contact_id:string|null; email_thread_id:string|null; sales_requirement_id:string|null;
+  quotation_id:string|null; status:CopilotSessionStatus; title:string; objective:string|null;
+  model:string; prompt_version:string; context_snapshot_json:Record<string,unknown>;
+  created_at:string; updated_at:string; completed_at:string|null; archived_at:string|null;
+}
+export interface CopilotEvidence {
+  source_type:string; source_resource_id:string; source_title:string; message_id?:string|null;
+  knowledge_source_id?:string|null; chunk_id?:string|null; page_number?:number|null;
+  section?:string|null; supporting_excerpt:string; supports_field:string; organization_id:string;
+}
+export interface CopilotRequirementField {
+  field_name:string; value:unknown; normalized_value?:unknown; unit?:string|null; status:string;
+  confidence_label:string; requires_human_confirmation:boolean; evidence:CopilotEvidence[]; warnings:string[];
+}
+export interface CopilotMissingInformation {
+  field_name:string; importance:"required"|"important"|"optional"; reason:string;
+  suggested_customer_question:string; blocks_product_search:boolean; blocks_quotation:boolean;
+  related_evidence:CopilotEvidence[]; requires_human_review:boolean;
+}
+export interface CopilotRequirementConflict {
+  field_name:string; value_a:unknown; source_a:CopilotEvidence; value_b:unknown;
+  source_b:CopilotEvidence; preferred_authoritative_source?:string|null;
+  requires_human_resolution:boolean; explanation:string;
+}
+export interface CopilotRequirementAnalysis {
+  summary:string; customer_objective:CopilotRequirementField; requirements:CopilotRequirementField[];
+  missing_information:CopilotMissingInformation[]; conflicts:CopilotRequirementConflict[];
+  assumptions:string[]; warnings:string[]; ready_for_product_search:boolean; ready_for_quotation:boolean;
+}
+export interface CopilotProductCandidate {
+  product_id:string; sku:string; name:string; manufacturer:string|null; compatibility_summary:string;
+  matching_requirements:string[]; unmatched_requirements:string[]; missing_information:string[];
+  technical_warnings:string[]; confidence:string; evidence:CopilotEvidence[];
+  score_components:Record<string,number>; overall_score:number; human_confirmation_required:boolean;
+}
+export interface CopilotProductResult {
+  candidates:CopilotProductCandidate[]; blocked:boolean; blocking_reasons:string[];
+  source_requirement_run_id:string; scoring_weights:Record<string,number>;
+}
+export interface CopilotRun {
+  id:string; organization_id:string; session_id:string; run_type:string; status:string;
+  structured_output_json:Record<string,unknown>; validation_result_json:Record<string,unknown>;
+  evidence_json:unknown[]; created_at:string; completed_at:string|null;
+}
+export interface CopilotRecommendation {
+  id:string; organization_id:string; session_id:string; run_id:string; recommendation_type:string;
+  status:CopilotRecommendationStatus; title:string; summary:string; rationale:string;
+  confidence_label:string; assumptions_json:unknown[]; warnings_json:unknown[];
+  missing_information_json:unknown[]; evidence_json:CopilotEvidence[]; reviewed_by_user_id:string|null;
+  reviewed_at:string|null; rejection_reason:string|null; created_at:string; updated_at:string;
+}
+export interface CopilotApplyResult {
+  action_id:string; recommendation_id:string; action_type:string; status:string;
+  updated_entity_type:string; updated_entity_id:string; applied_fields:string[];
+  before_values:Record<string,unknown>; after_values:Record<string,unknown>; applied_at:string;
+  applied_by_user_id:string; warnings:string[];
+}
+export interface CopilotActionSummary {
+  id:string; status:string; action_type:string; created_at:string; executed_at:string|null;
+  result:Partial<CopilotApplyResult>;
+}
+export interface CopilotWorkspace {
+  session:CopilotSession;
+  linked_resources:Record<string,{label:string;type:string}|null>;
+  runs:CopilotRun[]; recommendations:CopilotRecommendation[]; actions:CopilotActionSummary[];
+  audit_timeline:Array<{event:string;created_at:string}>;
+}

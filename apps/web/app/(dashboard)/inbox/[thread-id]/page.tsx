@@ -39,12 +39,13 @@ function ProviderMark() {
   );
 }
 
-function PageHeader() {
+function PageHeader({threadId}:{threadId:string}) {
   return (
     <header className="flex h-[76px] items-center border-b border-[#e5eaf2] px-7">
       <Link href="/inbox" aria-label="Back to inbox" className="mr-5 text-[#263451]"><ArrowLeft size={21} /></Link>
       <h1 className="text-[25px] font-extrabold tracking-tight text-[#10142f]">Inbox</h1>
       <div className="ml-auto flex items-center gap-3">
+        <Link href={`/copilot?email_thread_id=${threadId}`} className="inline-flex h-11 items-center rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white">Open Copilot</Link>
         <label className="relative w-[320px]">
           <Search size={16} className="absolute left-4 top-3 text-[#71809e]" />
           <input placeholder="Search emails…" className="h-11 w-full rounded-xl border border-[#dce3ee] bg-white pl-11 pr-14 text-[12px] outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10" />
@@ -216,7 +217,7 @@ export default function ThreadPage() {
 
   return (
     <div className="-m-4 min-h-[calc(100vh-2px)] bg-[#f8fafc] sm:-m-6 lg:-m-8">
-      <PageHeader />
+      <PageHeader threadId={threadId} />
       <main className="grid h-[calc(100vh-78px)] min-h-[720px] gap-5 p-4 lg:grid-cols-[minmax(560px,1.58fr)_minmax(390px,1fr)]">
         <MessagePanel thread={thread} message={message} />
         <AIAssistant threadId={threadId} recipient={message.sender_email || ""} subject={thread.subject} />
