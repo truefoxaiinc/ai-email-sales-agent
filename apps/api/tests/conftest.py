@@ -17,10 +17,11 @@ TEST_ENVIRONMENT = {
     "GMAIL_REDIRECT_URI": "http://localhost:8000/callback",
     "OAUTH_TOKEN_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
     "AI_API_KEY": "",
+    "KNOWLEDGE_ALLOW_SELF_APPROVAL": "false",
 }
 
 for key, value in TEST_ENVIRONMENT.items():
-    os.environ.setdefault(key, value)
+    os.environ[key] = value
 
 import asyncio
 from collections.abc import AsyncGenerator, Generator

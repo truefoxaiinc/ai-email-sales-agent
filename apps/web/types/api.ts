@@ -158,6 +158,7 @@ export interface EmailDraft {
   text_body: string | null;
   html_body: string | null;
   status: "draft" | "ready" | "sent" | "failed" | "cancelled";
+  gmail_response_id: string | null;
   sent_at: string | null;
   created_at: string;
 }

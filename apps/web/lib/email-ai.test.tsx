@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { AIAnalysisCard, approvalControls, markDraftEdited } from "@/components/ai-email-panels";
-import { appendAIFilters } from "@/lib/email-ai";
+import { appendAIFilters, gmailDraftButtonLabel } from "@/lib/email-ai";
 import type { AIReplyDraft, EmailAnalysis } from "@/types/api";
 
 const analysis: EmailAnalysis = {
@@ -65,5 +65,11 @@ describe("Phase 3 email UI", () => {
     const edited = markDraftEdited(approved, { text_body: "Changed" });
     expect(edited.approval_status).toBe("edited");
     expect(approvalControls(edited.approval_status).canSend).toBe(false);
+  });
+
+  it("labels the explicit Gmail Drafts workflow without implying automatic sending", () => {
+    expect(gmailDraftButtonLabel(null, false)).toBe("Save to Gmail Drafts");
+    expect(gmailDraftButtonLabel("draft", true)).toBe("Saving to Gmail…");
+    expect(gmailDraftButtonLabel("ready", false)).toBe("Saved in Gmail Drafts");
   });
 });

@@ -78,6 +78,7 @@ class FakeGmail:
     def __init__(self, messages: list[dict] | None = None) -> None:
         self.messages = messages or []
         self.sent: list[dict] = []
+        self.drafts: list[dict] = []
 
     def generate_authorization_url(self, state: str) -> str:
         return f"https://accounts.example/authorize?state={state}"
@@ -89,7 +90,8 @@ class FakeGmail:
             "expires_in": 3600,
             "scope": (
                 "https://www.googleapis.com/auth/gmail.readonly "
-                "https://www.googleapis.com/auth/gmail.send"
+                "https://www.googleapis.com/auth/gmail.send "
+                "https://www.googleapis.com/auth/gmail.compose"
             ),
         }
 
@@ -106,6 +108,10 @@ class FakeGmail:
         self.sent.append({"thread_id": provider_thread_id, **message})
         return {"id": "gmail-sent-1", "threadId": provider_thread_id}
 
+    async def create_draft(self, account, db, **message) -> dict:
+        self.drafts.append(message)
+        return {"id": "gmail-draft-1", "message": {"threadId": message.get("thread_id")}}
+
 
 async def insert_email_context(admin_session: dict, include_message: bool = True) -> tuple[uuid.UUID, uuid.UUID | None]:
     body = admin_session["body"]
@@ -121,7 +127,11 @@ async def insert_email_context(admin_session: dict, include_message: bool = True
             encrypted_access_token=token_encryption.encrypt("access"),
             encrypted_refresh_token=token_encryption.encrypt("refresh"),
             token_expires_at=datetime.now(UTC) + timedelta(hours=1),
-            scopes=["gmail.readonly", "gmail.send"],
+            scopes=[
+                "https://www.googleapis.com/auth/gmail.readonly",
+                "https://www.googleapis.com/auth/gmail.send",
+                "https://www.googleapis.com/auth/gmail.compose",
+            ],
             status=EmailAccountStatus.CONNECTED,
         )
         db.add(account)
@@ -359,6 +369,41 @@ def test_draft_reply_headers_double_send_and_unauthorized(
     assert client.post(
         f"/api/v1/email/drafts/{draft_id}/send", headers=admin_session["headers"]
     ).status_code == 409
+
+
+def test_reply_can_be_saved_to_gmail_drafts_idempotently(
+    client: TestClient, admin_session: dict
+) -> None:
+    thread_id, _ = asyncio.run(insert_email_context(admin_session))
+    fake = FakeGmail()
+    app.dependency_overrides[get_gmail_service] = lambda: fake
+    created = client.post(
+        f"/api/v1/email/threads/{thread_id}/draft-reply",
+        headers=admin_session["headers"],
+        json={"text_body": "AI-assisted reply reviewed by a human"},
+    )
+    assert created.status_code == 201
+    draft_id = created.json()["id"]
+
+    saved = client.post(
+        f"/api/v1/email/drafts/{draft_id}/save-to-gmail",
+        headers=admin_session["headers"],
+    )
+    assert saved.status_code == 200
+    assert saved.json()["status"] == DraftStatus.READY.value
+    assert saved.json()["gmail_response_id"] == "gmail-draft-1"
+    assert len(fake.drafts) == 1
+    assert fake.drafts[0]["thread_id"] == "provider-thread-1"
+    assert fake.drafts[0]["in_reply_to"] == "<provider-message-1@example.com>"
+    assert "<root@example.com>" in fake.drafts[0]["references"]
+
+    duplicate = client.post(
+        f"/api/v1/email/drafts/{draft_id}/save-to-gmail",
+        headers=admin_session["headers"],
+    )
+    assert duplicate.status_code == 200
+    assert duplicate.json()["gmail_response_id"] == "gmail-draft-1"
+    assert len(fake.drafts) == 1
 
 
 def test_email_organization_isolation(client: TestClient, admin_session: dict) -> None:

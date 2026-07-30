@@ -93,7 +93,7 @@ async def gmail_callback(
             raise GmailIntegrationError("Google did not return an access token")
         granted_scopes = set(tokens.get("scope", "").split())
         if not set(GMAIL_SCOPES).issubset(granted_scopes):
-            raise GmailIntegrationError("Gmail read and send permissions are required")
+            raise GmailIntegrationError("Gmail read, draft, and send permissions are required")
         profile = await gmail.get_profile(access_token)
         email_address = profile["emailAddress"].lower()
         account = await db.scalar(

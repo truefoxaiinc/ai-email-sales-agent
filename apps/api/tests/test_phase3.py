@@ -12,12 +12,13 @@ from app.api.v1.ai_email import get_ai_provider
 from app.api.v1.gmail import get_gmail_service
 from app.integrations.ai import AIProvider, AIProviderUnavailable, AIResponseError, AIResult, OpenAIProvider, settings
 from app.main import app
-from app.models.ai import ApprovalStatus, EmailAnalysis, ProcessingStatus
+from app.models.ai import ApprovalStatus, EmailAnalysis, EmailCategory, ProcessingStatus
 from app.models.customer import Customer, CustomerContact
 from app.models.email import EmailMessage
 from app.schemas.ai import EmailClassification, ReplyContent
 from app.services.ai_analysis import match_customer
 from app.services.ai_safety import detect_prompt_injection, redact_sensitive_data
+from app.workers.ai_analysis import should_create_automatic_gmail_draft
 from app.core.config import Settings, get_settings
 from conftest import TestSession
 from test_phase2 import FakeGmail, insert_email_context
@@ -38,6 +39,28 @@ VALID_CLASSIFICATION = {
     "sales_probability": 0.9,
     "reasoning_summary": "The sender expresses a clear purchase intention.",
 }
+
+
+def test_automatic_gmail_draft_only_for_actionable_business_email() -> None:
+    analysis = EmailAnalysis(
+        processing_status=ProcessingStatus.COMPLETED,
+        category=EmailCategory.SALES_ENQUIRY,
+        requires_reply=True,
+        requires_human_review=False,
+    )
+    message = EmailMessage(sender_email="buyer@example.com")
+    assert should_create_automatic_gmail_draft(analysis, message)
+
+    for category in (EmailCategory.SPAM, EmailCategory.UNKNOWN, EmailCategory.JOB_APPLICATION):
+        analysis.category = category
+        assert not should_create_automatic_gmail_draft(analysis, message)
+
+    analysis.category = EmailCategory.SALES_ENQUIRY
+    analysis.requires_human_review = True
+    assert not should_create_automatic_gmail_draft(analysis, message)
+    analysis.requires_human_review = False
+    message.sender_email = None
+    assert not should_create_automatic_gmail_draft(analysis, message)
 
 
 class FakeAI(AIProvider):

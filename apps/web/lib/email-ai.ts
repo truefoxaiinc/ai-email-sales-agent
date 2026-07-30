@@ -16,3 +16,12 @@ export function appendAIFilters(query: URLSearchParams, filters: InboxAIFilters)
   if (filters.humanReview) query.set("requires_human_review", "true");
   return query;
 }
+
+export function gmailDraftButtonLabel(
+  status: "draft" | "ready" | "sent" | "failed" | "cancelled" | null,
+  busy: boolean,
+): string {
+  if (status === "ready") return "Saved in Gmail Drafts";
+  if (busy) return "Saving to Gmail…";
+  return "Save to Gmail Drafts";
+}

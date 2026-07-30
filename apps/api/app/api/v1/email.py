@@ -358,3 +358,100 @@ async def send_draft(
         add_audit_log(db, user.organization_id, user.id, "email_send_failed", "email_draft", draft.id, {"thread_id": str(thread.id), "reason": str(error)})
         await db.commit()
         raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+@router.post("/drafts/{draft_id}/save-to-gmail", response_model=DraftResponse)
+async def save_draft_to_gmail(
+    draft_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    gmail: GmailService = Depends(get_gmail_service),
+) -> EmailDraft:
+    draft = await db.scalar(
+        select(EmailDraft)
+        .where(
+            EmailDraft.id == draft_id,
+            EmailDraft.organization_id == user.organization_id,
+        )
+        .with_for_update()
+    )
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Email draft not found")
+    if draft.status == DraftStatus.SENT:
+        raise HTTPException(status_code=409, detail="Sent email cannot be saved as a draft")
+    if draft.status == DraftStatus.CANCELLED:
+        raise HTTPException(status_code=409, detail="Cancelled draft cannot be saved to Gmail")
+    if draft.gmail_response_id and draft.status == DraftStatus.READY:
+        return draft
+
+    account = await connected_account(db, user.organization_id)
+    if account.id != draft.email_account_id:
+        raise HTTPException(status_code=409, detail="The Gmail account for this draft is unavailable")
+    compose_scope = "https://www.googleapis.com/auth/gmail.compose"
+    if compose_scope not in account.scopes:
+        raise HTTPException(
+            status_code=409,
+            detail="Reconnect Gmail to grant permission to create Gmail drafts",
+        )
+    thread = await db.scalar(
+        select(EmailThread).where(
+            EmailThread.id == draft.thread_id,
+            EmailThread.organization_id == user.organization_id,
+            EmailThread.email_account_id == account.id,
+        )
+    )
+    reply_to = await db.scalar(
+        select(EmailMessage).where(
+            EmailMessage.id == draft.reply_to_message_id,
+            EmailMessage.organization_id == user.organization_id,
+            EmailMessage.thread_id == draft.thread_id,
+        )
+    )
+    if thread is None or reply_to is None:
+        raise HTTPException(status_code=409, detail="The original Gmail thread is unavailable")
+    references = " ".join(
+        filter(None, [reply_to.references_header, reply_to.internet_message_id])
+    )
+    try:
+        response = await gmail.create_draft(
+            account,
+            db,
+            thread_id=thread.provider_thread_id,
+            recipients=draft.recipient_emails,
+            cc=draft.cc_emails,
+            subject=draft.subject,
+            text_body=draft.text_body,
+            html_body=draft.html_body,
+            in_reply_to=reply_to.internet_message_id,
+            references=references or None,
+        )
+        provider_draft_id = response.get("id")
+        if not provider_draft_id:
+            raise GmailIntegrationError("Gmail did not return a draft identifier")
+        draft.gmail_response_id = provider_draft_id
+        draft.status = DraftStatus.READY
+        add_audit_log(
+            db,
+            user.organization_id,
+            user.id,
+            "gmail_draft_created",
+            "email_draft",
+            draft.id,
+            {"thread_id": str(thread.id)},
+        )
+        await db.commit()
+        await db.refresh(draft)
+        return draft
+    except GmailIntegrationError as error:
+        draft.status = DraftStatus.FAILED
+        add_audit_log(
+            db,
+            user.organization_id,
+            user.id,
+            "gmail_draft_creation_failed",
+            "email_draft",
+            draft.id,
+            {"thread_id": str(draft.thread_id), "error_type": type(error).__name__},
+        )
+        await db.commit()
+        raise HTTPException(status_code=502, detail=str(error)) from error

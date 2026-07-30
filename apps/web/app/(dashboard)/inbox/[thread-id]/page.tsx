@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 import { ErrorState, LoadingState } from "@/components/page-state";
+import { gmailDraftButtonLabel } from "@/lib/email-ai";
 import { api, ApiError } from "@/services/api-client";
 import type { AIReplyDraft, EmailAnalysis, EmailDraft, EmailMessage, EmailThreadDetail } from "@/types/api";
 
@@ -116,6 +117,7 @@ function AIAssistant({
   const [reply, setReply] = useState("");
   const [tone, setTone] = useState("Formal");
   const [length, setLength] = useState("Professional");
+  const [savedDraft, setSavedDraft] = useState<EmailDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
 
@@ -151,6 +153,7 @@ function AIAssistant({
         body: JSON.stringify({ tone: tone.toLowerCase(), language: null, additional_instructions: `Use a ${length.toLowerCase()} response length.` }),
       });
       setReply(draft.text_body);
+      setSavedDraft(null);
       setStatus("AI reply generated. Review it before saving.");
     } catch (reason) {
       setStatus(reason instanceof Error ? reason.message : "Unable to generate reply.");
@@ -159,23 +162,29 @@ function AIAssistant({
     }
   }
 
-  async function saveAsDraft() {
+  async function saveToGmailDrafts() {
     setBusy(true);
+    setStatus("");
     try {
-      await api<EmailDraft>(`/email/threads/${threadId}/draft-reply`, {
+      const localDraft = savedDraft ?? await api<EmailDraft>(`/email/threads/${threadId}/draft-reply`, {
+          method: "POST",
+          body: JSON.stringify({ recipient_emails: [recipient], subject: subject.toLowerCase().startsWith("re:") ? subject : `Re: ${subject}`, text_body: reply }),
+        });
+      setSavedDraft(localDraft);
+      const gmailDraft = await api<EmailDraft>(`/email/drafts/${localDraft.id}/save-to-gmail`, {
         method: "POST",
-        body: JSON.stringify({ recipient_emails: [recipient], subject: subject.toLowerCase().startsWith("re:") ? subject : `Re: ${subject}`, text_body: reply }),
       });
-      setStatus("Draft saved for human review. Nothing was sent.");
+      setSavedDraft(gmailDraft);
+      setStatus("Saved to Gmail Drafts. Nothing was sent; open Gmail to review and send it manually.");
     } catch (reason) {
-      setStatus(reason instanceof Error ? reason.message : "Unable to save draft.");
+      setStatus(reason instanceof Error ? reason.message : "Unable to save the reply to Gmail Drafts.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <aside className="min-h-0 overflow-y-auto rounded-2xl border border-violet-200 bg-white p-5 shadow-[0_12px_35px_rgba(79,70,229,.08)] lg:overflow-hidden">
+    <aside className="min-h-0 overflow-y-auto rounded-2xl border border-violet-200 bg-white p-5 shadow-[0_12px_35px_rgba(79,70,229,.08)]">
       <div className="flex items-center">
         <span className="grid h-12 w-12 place-items-center rounded-full bg-violet-50 text-violet-600"><Sparkles size={22} /></span>
         <div className="ml-3"><h2 className="text-[19px] font-extrabold text-[#10142f]">AI Email Reply Assistant</h2><p className="mt-1 text-[11px] text-[#526181]">Generate a professional, context-aware reply</p></div>
@@ -187,7 +196,7 @@ function AIAssistant({
       </div>
       <section className="mt-5 overflow-hidden rounded-xl border border-[#dde4ee]">
         <div className="flex h-[54px] items-center border-b border-[#dde4ee] px-4"><Mail size={19} className="mr-3" /><h3 className="text-[15px] font-bold">Suggested Reply</h3><button onClick={regenerate} disabled={busy} className="ml-auto inline-flex h-8 items-center gap-2 rounded-lg border border-indigo-200 px-3 text-[11px] font-semibold text-indigo-600 disabled:opacity-50"><RefreshCw size={13} className={busy ? "animate-spin" : ""} />{busy?"Generating…":reply?"Regenerate":"Generate Reply"}</button></div>
-        <textarea value={reply} onChange={(event) => setReply(event.target.value)} aria-label="Suggested reply" className="h-[315px] w-full resize-none px-5 py-4 text-[12px] leading-[1.65] text-[#42527b] outline-none" />
+        <textarea value={reply} onChange={(event) => { setReply(event.target.value); setSavedDraft(null); }} aria-label="Suggested reply" className="h-[315px] w-full resize-none px-5 py-4 text-[12px] leading-[1.65] text-[#42527b] outline-none" />
         <div className="flex items-center justify-end gap-2 px-5 pb-3 text-[10px] text-[#65718e]">{reply.trim().split(/\s+/).length} words <Paperclip size={13} /></div>
       </section>
       <div className="mt-4 rounded-xl border border-[#dde4ee] p-3">
@@ -195,10 +204,10 @@ function AIAssistant({
           <label className="flex h-9 flex-1 items-center rounded-lg border border-[#dce3ee] px-3 text-[11px]"><Mail size={14} className="mr-2 text-blue-600" /><select value={tone} onChange={(event) => setTone(event.target.value)} className="min-w-0 flex-1 bg-transparent outline-none"><option>Formal</option><option>Professional</option><option>Friendly</option></select></label>
           <label className="flex h-9 flex-1 items-center rounded-lg border border-[#dce3ee] px-3 text-[11px]"><Mail size={14} className="mr-2 text-blue-600" /><select value={length} onChange={(event) => setLength(event.target.value)} className="min-w-0 flex-1 bg-transparent outline-none"><option>Professional</option><option>Short</option><option>Long</option></select></label>
         </div>
-        <button onClick={saveAsDraft} disabled={busy || !reply.trim()} className="mt-4 flex h-12 w-full items-center justify-center gap-3 rounded-lg bg-gradient-to-r from-blue-600 to-violet-600 text-[13px] font-semibold text-white shadow-lg shadow-indigo-500/15"><Sparkles size={16} />Use Generated Reply</button>
+        <button onClick={saveToGmailDrafts} disabled={busy || !reply.trim() || savedDraft?.status === "ready"} className="mt-4 flex h-12 w-full items-center justify-center gap-3 rounded-lg bg-gradient-to-r from-blue-600 to-violet-600 text-[13px] font-semibold text-white shadow-lg shadow-indigo-500/15 disabled:opacity-60"><Send size={16} />{gmailDraftButtonLabel(savedDraft?.status ?? null, busy)}</button>
       </div>
       {status && <p role="status" className="mt-3 rounded-lg bg-slate-50 p-3 text-[11px] text-[#42527b]">{status}</p>}
-      <section className="mt-5 rounded-xl border border-[#dde4ee] p-4"><h3 className="text-[13px] font-bold">Reply Options</h3><div className="mt-4 grid grid-cols-2 gap-3"><button className="flex h-11 items-center justify-center gap-3 rounded-lg border border-[#dce3ee] text-[11px] font-medium"><ProviderMark />Open in Gmail</button><button className="flex h-11 items-center justify-center gap-3 rounded-lg border border-[#dce3ee] text-[11px] font-medium"><span className="grid h-5 w-5 place-items-center bg-blue-600 text-[8px] text-white">O</span>Open in Outlook</button></div></section>
+      <section className="mt-5 rounded-xl border border-[#dde4ee] p-4"><h3 className="text-[13px] font-bold">Reply Options</h3><div className="mt-4 grid grid-cols-2 gap-3"><a href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-3 rounded-lg border border-[#dce3ee] text-[11px] font-medium"><ProviderMark />Open Gmail Drafts</a><button disabled className="flex h-11 items-center justify-center gap-3 rounded-lg border border-[#dce3ee] text-[11px] font-medium opacity-50"><span className="grid h-5 w-5 place-items-center bg-blue-600 text-[8px] text-white">O</span>Outlook unavailable</button></div></section>
     </aside>
   );
 }

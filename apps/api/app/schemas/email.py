@@ -100,6 +100,7 @@ class DraftResponse(BaseModel):
     text_body: str | None
     html_body: str | None
     status: DraftStatus
+    gmail_response_id: str | None
     sent_at: datetime | None
     created_at: datetime
 
