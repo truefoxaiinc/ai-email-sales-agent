@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 
 import { ErrorState } from "@/components/page-state";
 import { api, ApiError } from "@/services/api-client";
@@ -80,7 +81,7 @@ export function AIEmailPanels({ threadId, latestIncomingMessageId }: { threadId:
       </section>
       {analysis && latestIncomingMessageId && <SalesRequirementPanel messageId={latestIncomingMessageId} isSalesRelated={["sales_enquiry","quotation_request","product_enquiry","service_enquiry","pricing_enquiry","bulk_order_enquiry","renewal_enquiry"].includes(analysis.category ?? "")} />}
       <section className="panel">
-        <h2 className="text-xl font-bold text-white">AI Reply Draft</h2>
+        <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-bold text-white">AI Reply Draft</h2><Link href="/knowledge" className="button-secondary ml-auto">Retrieve approved knowledge</Link></div>
         <p className="mt-1 text-sm text-slate-400">AI-generated. Review the complete draft, edit if needed, approve, then explicitly send.</p>
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           <label><span className="label">Tone</span><select className="field" value={tone} onChange={(e) => setTone(e.target.value as ReplyTone)}>{["professional","friendly","concise","formal","apologetic","persuasive"].map((item) => <option key={item}>{item}</option>)}</select></label>

@@ -111,6 +111,7 @@ export function SalesRequirementPanel({ messageId, isSalesRelated }: { messageId
       </div>
       <div className="mt-5">{requirement ? <SalesRequirementCard requirement={requirement} /> : <p className="text-slate-400">No requirements have been extracted.</p>}</div>
       {requirement && !editing && requirement.status !== "rejected" && <div className="mt-5 flex flex-wrap gap-3">
+        <Link className="button-secondary" href="/knowledge">Search approved knowledge</Link>
         {requirement.status === "reviewed" && requirement.quotation_readiness === "ready_for_product_matching" && <Link className="button" href={`/quotes/new?requirement=${requirement.id}`}>Create quotation</Link>}
         <button className="button-secondary" disabled={busy} onClick={() => beginEdit(requirement)}>Edit extraction</button>
         <button className="button" disabled={busy} onClick={() => action(async () => { setRequirement(await api(`/sales-requirements/${requirement.id}/review`, { method: "POST" })); setSuccess("Requirements marked reviewed."); })}>Mark reviewed</button>

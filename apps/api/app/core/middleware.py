@@ -33,6 +33,11 @@ RATE_RULES = (
     RateRule(re.compile(r"^/api/v1/ai/email/messages/.+/extract-sales-requirements$"), frozenset({"POST"}), 20, 60),
     RateRule(re.compile(r"^/api/v1/quotes/.+/(generate-pdf|create-email-draft)$"), frozenset({"POST"}), 10, 60),
     RateRule(re.compile(r"^/api/v1/email/(threads/.+/draft-reply|drafts/.+/send)$"), frozenset({"POST"}), 20, 60),
+    RateRule(re.compile(r"^/api/v1/knowledge/sources$"), frozenset({"POST"}), 10, 60),
+    RateRule(re.compile(r"^/api/v1/knowledge/sources/.+/(process|reprocess)$"), frozenset({"POST"}), 3, 60),
+    RateRule(re.compile(r"^/api/v1/knowledge/search$"), frozenset({"POST"}), 30, 60),
+    RateRule(re.compile(r"^/api/v1/knowledge/answer$"), frozenset({"POST"}), 10, 60),
+    RateRule(re.compile(r"^/api/v1/knowledge/sources/.+/download$"), frozenset({"GET"}), 30, 60),
 )
 
 

@@ -43,6 +43,23 @@ class Settings(BaseSettings):
     trusted_hosts: str = "localhost,127.0.0.1,testserver"
     rate_limiting_enabled: bool = True
     security_headers_enabled: bool = True
+    knowledge_storage_path: str = "storage/knowledge"
+    knowledge_max_file_size: int = Field(default=25_000_000, ge=1_024, le=100_000_000)
+    knowledge_max_extracted_size: int = Field(default=10_000_000, ge=1_024, le=50_000_000)
+    knowledge_max_csv_rows: int = Field(default=50_000, ge=1, le=1_000_000)
+    knowledge_max_csv_columns: int = Field(default=200, ge=1, le=2_000)
+    knowledge_chunk_target_tokens: int = Field(default=600, ge=100, le=4_000)
+    knowledge_chunk_max_tokens: int = Field(default=800, ge=100, le=8_000)
+    knowledge_chunk_overlap_tokens: int = Field(default=80, ge=0, le=1_000)
+    knowledge_embedding_model: str = Field(default="text-embedding-3-small", min_length=1, max_length=100)
+    knowledge_embedding_dimensions: int = Field(default=1536, ge=128, le=4096)
+    knowledge_embedding_batch_size: int = Field(default=32, ge=1, le=256)
+    knowledge_search_top_k: int = Field(default=8, ge=1, le=50)
+    knowledge_search_vector_candidates: int = Field(default=40, ge=1, le=200)
+    knowledge_search_lexical_candidates: int = Field(default=40, ge=1, le=200)
+    knowledge_answer_min_combined_score: float = Field(default=0.35, ge=0, le=1)
+    knowledge_processing_max_retries: int = Field(default=3, ge=0, le=10)
+    knowledge_allow_self_approval: bool = False
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../../.env"),
@@ -91,6 +108,10 @@ class Settings(BaseSettings):
             raise ValueError(
                 "AUTO_GENERATE_REPLY_DRAFTS requires AUTO_ANALYZE_INCOMING_EMAILS"
             )
+        if self.knowledge_chunk_target_tokens > self.knowledge_chunk_max_tokens:
+            raise ValueError("KNOWLEDGE_CHUNK_TARGET_TOKENS cannot exceed KNOWLEDGE_CHUNK_MAX_TOKENS")
+        if self.knowledge_chunk_overlap_tokens >= self.knowledge_chunk_target_tokens:
+            raise ValueError("KNOWLEDGE_CHUNK_OVERLAP_TOKENS must be smaller than the target")
         if self.app_env == "production":
             if self.jwt_secret_key.get_secret_value().startswith("replace-with-"):
                 raise ValueError("JWT_SECRET_KEY must be replaced in production")

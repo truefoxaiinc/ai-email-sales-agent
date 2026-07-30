@@ -22,6 +22,7 @@ from app.models.sales import (
     QuotationReadiness, SalesEnquiryType, SalesRequirement, SalesRequirementStatus,
 )
 from app.models.quote import CustomerDiscountRule, CustomerPrice, DeliveryRule, DeliveryRuleType, DiscountType, OrderDiscountRule, QuantityDiscountRule, Quote, QuoteCounter, QuoteDocument, QuoteItem, QuoteStatus, QuoteVersion, TaxRule
+from app.models.knowledge import KnowledgeAnswer, KnowledgeChunk, KnowledgeDocument, KnowledgeQuery, KnowledgeQueryResult, KnowledgeSource, KnowledgeSourceStatus
 
 __all__ = [
     "Customer",
@@ -57,4 +58,6 @@ __all__ = [
     "SalesRequirementStatus",
     "DiscountType", "Quote", "QuoteCounter", "QuoteDocument", "QuoteItem", "QuoteStatus", "QuoteVersion",
     "CustomerPrice","QuantityDiscountRule","CustomerDiscountRule","OrderDiscountRule","TaxRule","DeliveryRule","DeliveryRuleType",
+    "KnowledgeSource", "KnowledgeSourceStatus", "KnowledgeDocument", "KnowledgeChunk",
+    "KnowledgeQuery", "KnowledgeQueryResult", "KnowledgeAnswer",
 ]
