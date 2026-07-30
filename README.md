@@ -4,7 +4,7 @@ A multi-tenant business email and sales workflow application built with Next.js,
 
 The system connects an organization Gmail account, synchronizes business email, classifies incoming messages, extracts sales requirements, prepares professional replies for human review, and supports a deterministic quotation workflow. AI-generated and quotation-related email drafts are never sent automatically.
 
-> Project status: Version 1.1.0 completes Phases 1–6, including the Secure RAG Knowledge Base. Phase 7 has not started. Autonomous product selection, CRM integrations, inventory management, payment processing, and automatic email sending are intentionally not implemented.
+> Project status: Version 1.1.0 is the stable Phase 1–6 release. Phase 7 development is active on `codex/phase7-sales-copilot` and currently includes the human-supervised Sales Copilot backend, deterministic product retrieval, confirmed apply actions, and review workspace. Phase 7 is not yet released because final live apply acceptance remains pending. Phase 8 has not started.
 
 ## Contents
 
@@ -113,7 +113,34 @@ Version 1.1.0 adds the approved Phase 6 capabilities:
 - Sales requirement and email-assistant knowledge integration
 
 Pricing and quotation calculations remain deterministic. Quotations remain
-human-controlled, and email sending remains manual. Phase 7 has not started.
+human-controlled, and email sending remains manual.
+
+### Phase 7 — Human-supervised Sales Copilot (in development)
+
+The current Phase 7 branch adds an advisory Copilot without changing the
+authoritative Phase 5 quotation engine:
+
+- Organization-scoped Copilot sessions, runs, recommendations, and actions
+- Grounded requirement analysis with evidence, conflicts, confidence, and missing information
+- Deterministic product-candidate retrieval and comparison
+- Human acceptance and rejection of recommendations
+- Explicit confirmation before applying a supported recommendation
+- Atomic apply transactions, record locking, stale-state detection, and idempotency
+- Safe cross-organization `404` behavior
+- Sanitized Copilot audit events and review timeline
+- React review workspace with session, analysis, missing-information, product, recommendation, and audit views
+- Deep links from customers, email threads, sales requirements, and quotations
+- Accessible loading, empty, error, keyboard, focus, tab, and dialog states
+
+Acceptance and application are separate operations. Accepting a recommendation
+does not modify a business record. Only an accepted, current, evidence-backed
+recommendation can reach the explicit apply confirmation flow.
+
+Phase 7 does not automatically select products, modify requirements, add
+quotation lines, approve quotations, create or send email, or execute background
+commercial actions. Final release acceptance remains pending until a valid live
+recommendation is applied through the frontend and its before/after state and
+audit refresh are verified.
 
 ## Technology stack
 
@@ -121,7 +148,7 @@ human-controlled, and email sending remains manual. Phase 7 has not started.
 | --- | --- |
 | Frontend | Next.js App Router, React, TypeScript, Tailwind CSS, Vitest |
 | Backend | FastAPI, Python 3.12, Pydantic, SQLAlchemy async ORM |
-| Database | PostgreSQL 16, Alembic |
+| Database | PostgreSQL 16, pgvector, Alembic |
 | Cache/state | Redis 7 |
 | Integrations | Gmail OAuth and Gmail REST API, configurable AI provider |
 | Documents | ReportLab PDF generation, local protected storage |
@@ -193,7 +220,8 @@ ai-email-sales-agent/
 |   |   |       |-- 0007_phase5_completion_constraints.py
 |   |   |       |-- 0008_gmail_attachment_metadata.py
 |   |   |       |-- 0009_production_query_indexes.py
-|   |   |       `-- 0010_phase6_knowledge_base.py
+|   |   |       |-- 0010_phase6_knowledge_base.py
+|   |   |       `-- 0011_phase7_sales_copilot.py
 |   |   |-- app/
 |   |   |   |-- api/v1/
 |   |   |   |-- core/
@@ -291,6 +319,24 @@ Sales-related incoming message
   -> explicit email approval and Send
 ```
 
+### Human-supervised Copilot flow
+
+```text
+Linked customer/email/requirement/quotation
+  -> Copilot session
+  -> grounded requirement analysis
+  -> deterministic product comparison
+  -> recommendation awaiting human review
+  -> explicit Accept or Reject
+  -> separate Apply Recommendation confirmation
+  -> stale-state and evidence revalidation
+  -> atomic supported business-record update
+  -> sanitized audit event
+```
+
+No step automatically approves a quotation, sends email, or changes
+deterministic prices, discounts, delivery, tax, or totals.
+
 ## Security architecture
 
 - All business records carry an `organization_id`.
@@ -310,6 +356,9 @@ Sales-related incoming message
 - PDF download requires authentication and organization ownership.
 - Stored PDFs use non-guessable names plus SHA-256 integrity hashes.
 - Email, AI, sales, and quotation actions produce audit events without full confidential bodies or secrets.
+- Copilot resources, evidence, recommendations, and actions are tenant-scoped at every API boundary.
+- Copilot workspace responses expose human-readable linked-resource labels and sanitized audit events, not prompts, tokens, embeddings, or hidden provider payloads.
+- Recommendation application requires accepted status, explicit confirmation, an idempotency key, current evidence, record locks, and a successful stale-state check.
 
 Do not commit `.env`. The repository tracks only `.env.example`.
 
@@ -498,6 +547,12 @@ be permitted to install the extension, or an administrator must install it
 before the migration. Rollback consists of restoring the pre-Phase-6 database
 backup and deploying the `v1.0.0` application images.
 
+Phase 7 migration `0011_phase7_sales_copilot` adds tenant-scoped Copilot
+sessions, runs, recommendations, and human-action records. It includes
+restrictive foreign keys and an idempotency uniqueness constraint. The current
+validated migration state is `0011_phase7_sales_copilot (head)` with no Alembic
+schema drift.
+
 ```powershell
 docker-compose exec -T backend alembic upgrade head
 docker-compose exec -T backend alembic current
@@ -556,6 +611,19 @@ docker-compose logs --tail=200 backend frontend
 
 Automated tests mock Gmail and AI calls. They do not send real messages or call a live AI provider.
 
+Current Phase 7 branch validation:
+
+- Backend: 95 tests passed
+- Frontend: 38 tests passed
+- Python compilation and dependency checks passed
+- TypeScript and the Node.js 22 production build passed
+- Alembic current/check passed at migration `0011`
+- Docker health and readiness checks passed
+
+The remaining Phase 7 release gate is a successful live frontend apply using a
+valid supported recommendation. An unsuitable recommendation is expected to be
+blocked without mutation.
+
 PostgreSQL-marked tests use the isolated `postgres_test` Compose service on
 host port 5433 and only the dedicated `ai_email_agent_test` database. Start it
 with `docker-compose up -d postgres_test` before running the marked suite.
@@ -584,6 +652,8 @@ Frontend routes:
 - `/customers`
 - `/products`
 - `/quotes`
+- `/copilot`
+- `/copilot/[session-id]`
 - `/settings/email`
 - `/settings/organization`
 - `/settings/users`
@@ -602,6 +672,7 @@ Major API groups:
 /api/v1/quotes
 /api/v1/dashboard
 /api/v1/system
+/api/v1/copilot
 ```
 
 Use `/docs` for the complete generated endpoint and schema reference.
@@ -816,6 +887,7 @@ Back up the OAuth encryption key separately. Losing it requires every organizati
 - [ ] Database restore test
 - [ ] Gmail and AI provider privacy review
 - [ ] Phase 5 regression suite and organization-isolation checks pass
+- [ ] Copilot recommendation apply remains explicit, idempotent, tenant-scoped, and stale-safe
 
 ## Operations
 
@@ -973,8 +1045,6 @@ OneDrive can lock `node_modules` during tests or builds. Pause synchronization t
 
 Not implemented:
 
-- RAG and company-document retrieval
-- Semantic product search
 - Autonomous product selection
 - Automatic email sending
 - Gmail push notifications
@@ -983,6 +1053,10 @@ Not implemented:
 - Inventory reservation
 - Payment processing
 - Production object-storage adapter
+- Phase 8 functionality
+
+Phase 6 RAG and the deterministic Phase 7 product-candidate comparison are
+implemented. Semantic or autonomous product selection is not implemented.
 
 For every production release, rerun the backend/frontend test matrix and the documented multi-role verification for pricing, approval, PDF authorization, Gmail attachments, revisions, stale commercial data, concurrency, and organization isolation.
 
